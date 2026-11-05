@@ -1,0 +1,50 @@
+'use client';
+import { useState } from 'react';
+import { ExternalLink } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { fmt, type St } from '@/lib/status';
+import { Chip } from './Chip';
+import { StatusBadge } from './StatusBadge';
+
+export type SourceRow = { key: string; title: string; owner: string; url: string; category: string; status: St; lastVerified: string | null };
+const filters: { value: St | null; label: string }[] = [
+  { value: null, label: 'All statuses' }, { value: 'verified', label: 'Verified' }, { value: 'review', label: 'Needs review' }, { value: 'expired', label: 'Expired' }, { value: 'closed', label: 'Closed' },
+];
+
+export function SourcesTable({ all }: { all: SourceRow[] }) {
+  const [q, setQ] = useState('');
+  const [f, setF] = useState<St | null>(null);
+  const term = q.trim().toLowerCase();
+  const rows = all.filter((r) => (!f || r.status === f) && (!term || `${r.title} ${r.owner} ${r.category}`.toLowerCase().includes(term)));
+  return (
+    <>
+      <label htmlFor="src-search" className="sr-only">Search sources</label>
+      <Input id="src-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search sources" className="h-11 max-w-md bg-card" />
+      <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Filter by status">
+        {filters.map((x) => <Chip key={x.label} active={f === x.value} onClick={() => setF(x.value)}>{x.label}</Chip>)}
+      </div>
+      <div className="mt-6 overflow-x-auto rounded-xl border border-border bg-card">
+        <table className="w-full min-w-[720px] text-left text-sm">
+          <thead className="border-b border-border bg-muted text-muted-foreground">
+            <tr>{['Title', 'Category', 'Owner', 'Status', 'Last verified'].map((h) => <th key={h} scope="col" className="px-4 py-3 font-medium">{h}</th>)}</tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.key} className="border-b border-border transition-colors last:border-0 hover:bg-muted/60">
+                <td className="px-4 py-3">
+                  {r.url.includes('REPLACE-ME') ? <span className="font-medium">{r.title}</span> : (
+                    <a href={r.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-link underline underline-offset-4 hover:no-underline">{r.title} <ExternalLink className="size-3.5" /></a>
+                  )}
+                </td>
+                <td className="px-4 py-3">{r.category}</td><td className="px-4 py-3">{r.owner}</td>
+                <td className="px-4 py-3"><StatusBadge status={r.status} /></td>
+                <td className="px-4 py-3 text-muted-foreground">{fmt(r.lastVerified)}</td>
+              </tr>
+            ))}
+            {!rows.length && <tr><td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">No sources match.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
