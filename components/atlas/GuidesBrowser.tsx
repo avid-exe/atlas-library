@@ -4,28 +4,35 @@ import { Search, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import type { Guide } from '@/lib/data';
+import { deptFirst, isForDepartment, visibleFor } from '@/lib/department';
 import { searchGuides } from '@/lib/search';
+import type { St } from '@/lib/status';
+import { useDepartment } from '@/lib/use-department';
 import { Chip } from './Chip';
 import { GuideCard } from './GuideCard';
 
-export function GuidesBrowser({ guides, initialQ, initialCat }: { guides: Guide[]; initialQ: string; initialCat: string }) {
+export function GuidesBrowser({ guides, statuses, initialQ, initialCat }: { guides: Guide[]; statuses: Record<string, St>; initialQ: string; initialCat: string }) {
   const [q, setQ] = useState(initialQ);
   const [cat, setCat] = useState<string | null>(initialCat || null);
   const sent = useRef(new Set<string>());
-  const categories = Array.from(new Set(guides.map((g) => g.category)));
+  const dept = useDepartment();
+  // With a department chosen: guides for everyone plus that department's. Otherwise everything.
+  const visible = guides.filter((g) => visibleFor(g, dept));
+  const categories = Array.from(new Set(visible.map((g) => g.category)));
+  const activeCat = cat && categories.includes(cat) ? cat : null;
   const term = q.trim();
-  const base = guides.filter((g) => !cat || g.category === cat);
-  const list = term ? searchGuides(base, term) : base;
+  const base = visible.filter((g) => !activeCat || g.category === activeCat);
+  const list = term ? searchGuides(base, term) : deptFirst(base, dept);
 
   // Sync state to URL search parameters for shareable and bookmarkable links
   useEffect(() => {
     const params = new URLSearchParams();
     if (term) params.set('q', term);
-    if (cat) params.set('category', cat);
+    if (activeCat) params.set('category', activeCat);
     const qs = params.toString();
     const newUrl = qs ? `?${qs}` : window.location.pathname;
     window.history.replaceState(null, '', newUrl);
-  }, [term, cat]);
+  }, [term, activeCat]);
 
   // Record searches that returned zero results (debounced)
   useEffect(() => {
@@ -74,13 +81,13 @@ export function GuidesBrowser({ guides, initialQ, initialCat }: { guides: Guide[
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label="Filter by category">
-        <Chip active={!cat} onClick={() => setCat(null)}>All categories</Chip>
+        <Chip active={!activeCat} onClick={() => setCat(null)}>All categories</Chip>
         {categories.map((c) => (
-          <Chip key={c} active={cat === c} onClick={() => setCat(c)}>
+          <Chip key={c} active={activeCat === c} onClick={() => setCat(c)}>
             {c}
           </Chip>
         ))}
-        {(q || cat) && (
+        {(q || activeCat) && (
           <Button variant="ghost" size="sm" onClick={clearAll} className="h-8 text-xs text-muted-foreground hover:text-foreground">
             Reset filters
           </Button>
@@ -94,15 +101,17 @@ export function GuidesBrowser({ guides, initialQ, initialCat }: { guides: Guide[
       {list.length ? (
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {list.map((g) => (
-            <GuideCard key={g.slug} guide={g} />
+            <GuideCard key={g.slug} guide={g} status={statuses[g.slug]} forYourDept={isForDepartment(g, dept)} />
           ))}
         </div>
       ) : (
         <div className="mt-10 rounded-xl border border-dashed border-border p-8 text-center">
           <p className="font-medium text-foreground">No guides match your search</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            We have recorded your search for &ldquo;{term}&rdquo; so the editorial team can publish a verified guide for it.
-          </p>
+          {term && (
+            <p className="mt-1 text-sm text-muted-foreground">
+              We have recorded your search for &ldquo;{term}&rdquo; so the editorial team can publish a verified guide for it.
+            </p>
+          )}
           <Button variant="secondary" size="sm" onClick={clearAll} className="mt-4">
             View all guides
           </Button>

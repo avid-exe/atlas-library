@@ -72,3 +72,45 @@ create table if not exists search_misses (
 );
 alter table reports enable row level security;
 alter table search_misses enable row level security;
+
+-- Named editors, change history, departments, push notifications
+alter table guides add column if not exists verified_by text;
+
+create table if not exists audit_log (
+  id uuid primary key default gen_random_uuid(),
+  actor text not null,
+  action text not null check (action in ('create', 'update', 'delete', 'verify', 'approve', 'import', 'upload')),
+  table_name text not null,
+  target text,
+  summary text not null default '',
+  created_at timestamptz not null default now()
+);
+create index if not exists audit_log_created_idx on audit_log (created_at desc);
+create index if not exists audit_log_push_idx on audit_log (table_name, created_at desc);
+
+create table if not exists departments (
+  id text primary key,
+  name text not null,
+  faculty text not null default '',
+  created_at timestamptz not null default now()
+);
+-- Department ids a guide or update is for. An empty array means "all students".
+alter table guides add column if not exists departments jsonb not null default '[]';
+alter table announcements add column if not exists departments jsonb not null default '[]';
+
+-- No names, emails or phone numbers. ip_hash is a salted hash used only to rate limit sign-ups.
+create table if not exists push_subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  endpoint text not null unique,
+  p256dh text not null,
+  auth text not null,
+  departments jsonb not null default '[]',
+  ip_hash text,
+  created_at timestamptz not null default now()
+);
+create index if not exists push_subscriptions_ip_idx on push_subscriptions (ip_hash, created_at desc);
+
+-- RLS on with no policies, like every other table: only the server (service key) can read or write.
+alter table audit_log enable row level security;
+alter table departments enable row level security;
+alter table push_subscriptions enable row level security;

@@ -1,12 +1,12 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { Input } from '@/components/ui/input';
-import { fmt, type St } from '@/lib/status';
+import { fmt, statusOf, type St } from '@/lib/status';
 import { Chip } from './Chip';
 import { StatusBadge } from './StatusBadge';
 
-export type SourceRow = { key: string; title: string; owner: string; url: string; category: string; status: St; lastVerified: string | null };
+export type SourceRow = { key: string; title: string; owner: string; url: string; category: string; status: St; lastVerified: string | null; validUntil: string | null };
 const filters: { value: St | null; label: string }[] = [
   { value: null, label: 'All statuses' }, { value: 'verified', label: 'Verified' }, { value: 'review', label: 'Needs review' }, { value: 'expired', label: 'Expired' }, { value: 'closed', label: 'Closed' },
 ];
@@ -14,8 +14,12 @@ const filters: { value: St | null; label: string }[] = [
 export function SourcesTable({ all }: { all: SourceRow[] }) {
   const [q, setQ] = useState('');
   const [f, setF] = useState<St | null>(null);
+  // Offline copies can be old, so after load the status is re-checked against today's date.
+  const [live, setLive] = useState(false);
+  useEffect(() => setLive(true), []);
+  const stOf = (r: SourceRow): St => (live ? statusOf(r.lastVerified, r.validUntil) : r.status);
   const term = q.trim().toLowerCase();
-  const rows = all.filter((r) => (!f || r.status === f) && (!term || `${r.title} ${r.owner} ${r.category}`.toLowerCase().includes(term)));
+  const rows = all.filter((r) => (!f || stOf(r) === f) && (!term || `${r.title} ${r.owner} ${r.category}`.toLowerCase().includes(term)));
   return (
     <>
       <label htmlFor="src-search" className="sr-only">Search sources</label>
@@ -37,7 +41,7 @@ export function SourcesTable({ all }: { all: SourceRow[] }) {
                   )}
                 </td>
                 <td className="px-4 py-3">{r.category}</td><td className="px-4 py-3">{r.owner}</td>
-                <td className="px-4 py-3"><StatusBadge status={r.status} /></td>
+                <td className="px-4 py-3"><StatusBadge status={stOf(r)} /></td>
                 <td className="px-4 py-3 text-muted-foreground">{fmt(r.lastVerified)}</td>
               </tr>
             ))}

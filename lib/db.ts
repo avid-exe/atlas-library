@@ -1,5 +1,3 @@
-import { cookies } from 'next/headers';
-import { createHash, createHmac, timingSafeEqual } from 'crypto';
 import { guides as seed, type Guide } from './data';
 
 const SB = process.env.SUPABASE_URL;
@@ -15,50 +13,20 @@ export function sb(path: string, init: RequestInit = {}) {
   });
 }
 
-const secretKey = () => (process.env.ADMIN_PASSWORD ?? '') + ':' + (process.env.IP_SALT ?? '');
-
-export const makeToken = () => {
-  const ts = Date.now().toString();
-  const sig = createHmac('sha256', secretKey()).update(`atlas-admin:${ts}`).digest('hex');
-  return `${ts}.${sig}`;
-};
-
-export async function isAdmin() {
-  if (!process.env.ADMIN_PASSWORD) return false;
-  const val = (await cookies()).get('atlas_admin')?.value ?? '';
-  if (!val) return false;
-
-  // Timestamped HMAC token verification
-  if (val.includes('.')) {
-    const [tsStr, sig] = val.split('.');
-    const ts = parseInt(tsStr, 10);
-    // 7-day expiration window, and guard against future timestamps (>1 min in future)
-    if (isNaN(ts) || Date.now() - ts > 7 * 24 * 60 * 60 * 1000 || ts > Date.now() + 60_000) {
-      return false;
-    }
-    const expected = createHmac('sha256', secretKey()).update(`atlas-admin:${tsStr}`).digest('hex');
-    const a = Buffer.from(sig);
-    const b = Buffer.from(expected);
-    return a.length === b.length && timingSafeEqual(a, b);
-  }
-
-  // Fallback to legacy static token
-  const legacy = createHash('sha256').update('atlas-admin:' + (process.env.ADMIN_PASSWORD ?? '') + (process.env.IP_SALT ?? '')).digest('hex');
-  const a = Buffer.from(val);
-  const b = Buffer.from(legacy);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
+// Admin sessions live in lib/admin-auth.ts; re-exported here so existing imports keep working.
+export { getAdmin, isAdmin } from './admin-auth';
 
 type Row = {
   slug: string; title: string; category: string; summary: string; steps: string[]; mistakes: string[]; images: Guide['images'];
   source_title: string; source_owner: string; source_url: string; last_verified: string | null;
   key_facts: Guide['keyFacts']; troubleshooting: Guide['troubleshooting']; related: string[]; valid_until: string | null;
+  departments: string[] | null;
 };
 
 const toGuide = (r: Row): Guide => ({
   slug: r.slug, title: r.title, category: r.category, summary: r.summary,
   steps: r.steps ?? [], mistakes: r.mistakes ?? [], images: r.images ?? [],
-  keyFacts: r.key_facts ?? [], troubleshooting: r.troubleshooting ?? [], related: r.related ?? [], validUntil: r.valid_until,
+  keyFacts: r.key_facts ?? [], troubleshooting: r.troubleshooting ?? [], related: r.related ?? [], validUntil: r.valid_until, departments: r.departments ?? [],
   source: { title: r.source_title, owner: r.source_owner, url: r.source_url, lastVerified: r.last_verified },
 });
 
@@ -79,13 +47,28 @@ export async function getGuides(): Promise<Guide[]> {
   return seed;
 }
 
-export type Update = { id: string; title: string; body: string; source_url: string | null; created_at: string };
+export type Update = { id: string; title: string; body: string; source_url: string | null; created_at: string; departments: string[] };
 export async function getUpdates(): Promise<Update[]> {
   if (!dbOn) return [];
   try {
     const r = await fetch(`${SB}/rest/v1/announcements?active=eq.true&select=*&order=created_at.desc&limit=30`, {
       headers: { ...sbHeaders(), 'Content-Type': 'application/json' },
       next: { revalidate: 300, tags: ['updates'] },
+    });
+    const rows: Update[] = r.ok ? await r.json() : [];
+    return rows.map((u) => ({ ...u, departments: u.departments ?? [] }));
+  } catch {
+    return [];
+  }
+}
+
+export type Department = { id: string; name: string; faculty: string };
+export async function getDepartments(): Promise<Department[]> {
+  if (!dbOn) return [];
+  try {
+    const r = await fetch(`${SB}/rest/v1/departments?select=id,name,faculty&order=faculty,name`, {
+      headers: { ...sbHeaders(), 'Content-Type': 'application/json' },
+      next: { revalidate: 300, tags: ['departments'] },
     });
     return r.ok ? await r.json() : [];
   } catch {

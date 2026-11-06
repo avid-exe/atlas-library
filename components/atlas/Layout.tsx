@@ -17,6 +17,8 @@ export function SiteFooter() {
           <Link href="/privacy" className="hover:text-foreground">Privacy Policy</Link>
           <span aria-hidden="true">|</span>
           <Link href="/contact" className="hover:text-foreground">Contact Us</Link>
+          <span aria-hidden="true">|</span>
+          <Link href="/install" className="hover:text-foreground">Install app</Link>
         </nav>
       </div>
     </footer>

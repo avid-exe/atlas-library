@@ -1,12 +1,23 @@
 import './globals.css';
 import type { Metadata, Viewport } from 'next';
+import { OfflineBanner } from '@/components/atlas/OfflineBanner';
+import { PwaRegister } from '@/components/atlas/PwaRegister';
 
 export const metadata: Metadata = {
   metadataBase: process.env.NEXT_PUBLIC_SITE_URL ? new URL(process.env.NEXT_PUBLIC_SITE_URL) : undefined,
   title: 'Atlas Library — verified UNILESA student information',
   description: 'Find what you need at UNILESA, with the official source behind it.',
+  appleWebApp: { capable: true, title: 'Atlas', statusBarStyle: 'default' },
 };
-export const viewport: Viewport = { width: 'device-width', initialScale: 1 };
+// Browser bar colours match the --background token in light and dark mode.
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f7faff' },
+    { media: '(prefers-color-scheme: dark)', color: '#111111' },
+  ],
+};
 
 const themeScript = `try{var t=localStorage.getItem('atlas-theme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}`;
 
@@ -14,7 +25,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <OfflineBanner />
+        <PwaRegister />
+      </body>
     </html>
   );
 }

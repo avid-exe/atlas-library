@@ -10,6 +10,7 @@ export type Guide = {
   troubleshooting?: { q: string; a: string }[];
   related?: string[]; // slugs of related guides
   validUntil?: string | null; // after this date the guide shows as Closed
+  departments?: string[]; // department ids this guide is for. Empty or missing means all students
   source: { title: string; owner: string; url: string; lastVerified: string | null };
 };
 

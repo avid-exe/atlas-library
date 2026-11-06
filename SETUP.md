@@ -1,4 +1,4 @@
-# Atlas Library: setup guide (all free)
+﻿# Atlas Library: setup guide (all free)
 
 Do these in order. Dashboard button names can change slightly, but the steps stay the same.
 
@@ -43,15 +43,18 @@ Do these in order. Dashboard button names can change slightly, but the steps sta
 | `SUPABASE_URL` | Project URL from Step 2 |
 | `SUPABASE_SERVICE_KEY` | service_role key from Step 2 |
 | `IP_SALT` | Any long random text, e.g. run `openssl rand -hex 16` or mash the keyboard for 30 characters. Never change it later or the comment rate limit resets |
-| `ADMIN_PASSWORD` | A long password (16+ characters). Anyone with it can edit everything |
+| `ADMIN_USERS` | Named editors as `name:password` pairs separated by commas, e.g. `ada:a-long-password,tunde:another-long-password`. Use 12+ characters per password and no commas inside passwords. Names use lowercase letters, numbers, `-` and `_`. Each editor signs in with their own name and their changes appear in Admin > History |
+| `ADMIN_PASSWORD` | Optional legacy login that works as user `admin`. Remove it once everyone has a named login |
 | `NEXT_PUBLIC_ATLAS_URL` | Optional. The link to your separate Atlas AI. Shows an **Ask Atlas** button on the home page |
 | `AI_AUTO_APPROVE` | `true` lets the AI publish clearly safe comments. `false` makes you approve every comment |
+| `NEXT_PUBLIC_SITE_URL` | Recommended. Your live address, e.g. `https://atlas-library.vercel.app`, used for share previews, the sitemap and robots.txt |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Optional, for push notifications. See "Push notifications" below |
 
 Do not put quotes around values. Save the file.
 
 ## Step 5: Test it locally
 1. Run `npm run dev` and open http://localhost:3000
-2. Go to `/admin`, sign in, open **Guides**, click **Import starter guides**.
+2. Go to `/admin`, sign in with one of your `ADMIN_USERS` names, open **Departments** and add yours, then open **Guides** and click **Import starter guides**.
 3. Open **Guides**, open a guide, post a test comment. Then check **Admin > Comments** to see it with the AI verdict.
 4. Check the home page, **Guides** and **Sources**: guides with no verified date show yellow "Needs review", recently verified ones show green "Verified", and ones not re-verified in 90 days show red "Expired".
 5. In Admin, edit a guide, upload an image (with alt text), press **Verified today**, save, and confirm it shows on the guide page.
@@ -89,15 +92,18 @@ Add a button or link in your Atlas app to your Vercel link (or a custom domain, 
 ---
 
 ## Security checklist
-- The service key and admin password live only in Vercel and `.env.local`, never in code or GitHub.
+- The service key, admin passwords and VAPID private key live only in Vercel and `.env.local`, never in code or GitHub.
 - If a key leaks: Supabase > Project Settings > API to reset it, update Vercel, redeploy.
-- Use a unique, long `ADMIN_PASSWORD`. There is one shared password, so share it only with people you trust.
+- Give each editor their own long password in `ADMIN_USERS`. Remove someone by deleting their entry and redeploying. Failed sign-ins are limited to 5 per IP every 15 minutes.
 - Keep the GitHub repo private.
 
 ## Troubleshooting
 | Problem | Fix |
 |---|---|
-| Admin says "not set up" | `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` or `ADMIN_PASSWORD` is missing. Add it and redeploy |
+| Admin says "not set up" | `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `IP_SALT` or `ADMIN_USERS` (or `ADMIN_PASSWORD`) is missing. Add it and redeploy |
+| History, Departments or push fail | Re-run `supabase.sql`. It creates the `audit_log`, `departments` and `push_subscriptions` tables |
+| Push checkbox is disabled in Admin | The VAPID variables are not set. See "Push notifications" below |
+| Admin sign-in loops on a LAN address | The admin cookie is `Secure` in production, so it needs HTTPS or `localhost` |
 | "Comments are not set up yet" | Supabase variables missing, or the SQL was not run |
 | Image upload fails | Run `supabase.sql` again and check the `guide-images` bucket exists. Images must be PNG, JPG, WebP or GIF under 3 MB |
 | Comments all stay pending | `GEMINI_API_KEY` is missing or invalid, or `AI_AUTO_APPROVE=false`. Pending is the safe default |
@@ -113,3 +119,31 @@ Add a button or link in your Atlas app to your Vercel link (or a custom domain, 
 3. Link checker: in GitHub open Settings > Secrets and variables > Actions, add `SUPABASE_URL` and `SUPABASE_SERVICE_KEY`. It runs every Monday and can be started by hand from the Actions tab. If a site blocks GitHub's servers you may get false alarms. Guides whose link fails show up under "Needs attention" in Admin.
 4. New admin features: **Needs attention** panel (Guides tab), **Reports** tab (students flagging outdated guides) and **Searches** tab (what students looked for and did not find).
 5. New guide fields in the editor: At a glance, If something goes wrong, Related guides, Valid until. A guide shows Closed (grey) automatically after its Valid until date.
+
+---
+
+## Editors, departments and history
+1. **Editors:** each person in `ADMIN_USERS` signs in with their own username and password. The name appears as "Signed in as ..." in Admin.
+2. **Verified by:** when an editor changes a guide's last verified date, the guide records who verified it. Students and editors see "Last verified by <name>".
+3. **Departments:** add them in Admin > Departments. Guides and updates can be limited to chosen departments. Leave the choice empty to show an item to everyone. A department cannot be deleted while guides or updates still use it.
+4. **Student choice:** students pick their department on the Guides page. It is stored only in their browser (`localStorage`), never on the server.
+5. **History:** Admin > History lists the last 200 changes (who, what, when, in UTC) and can be filtered by person. It cannot be edited or cleared from Admin.
+
+## Push notifications (optional)
+1. Generate keys: `npx web-push generate-vapid-keys`
+2. Set `NEXT_PUBLIC_VAPID_PUBLIC_KEY` (the public key), `VAPID_PRIVATE_KEY` (the private key, keep it secret) and `VAPID_SUBJECT` (e.g. `mailto:you@example.com`) in `.env.local` and Vercel, then redeploy.
+3. Re-run `supabase.sql` so the `push_subscriptions` table exists.
+4. Students turn notifications on from the Updates page. Push and the service worker need HTTPS (or `localhost`).
+5. Editors tick **Send as push notification** when saving an update. A confirmation shows how many devices will be notified for the chosen audience.
+6. Subscriptions store only the device endpoint, its keys and chosen departments. No names or emails are saved.
+
+## Install as an app (PWA)
+The site ships a manifest, icons, a service worker and `/offline` and `/install` pages. To regenerate the icons run `npm run icons`.
+
+## Local test harness (`.tmp-test`)
+Optional scripts that run the site against an in-memory fake Supabase.
+1. `npm install --no-save puppeteer-core` (it is not in `package.json`). Chrome must be at `C:\Program Files\Google\Chrome\Application\chrome.exe`, or edit `launch` in `.tmp-test/common.mjs`.
+2. Load the test environment: `. .\.tmp-test\env.ps1`. It sets the fake Supabase URL, test editors `ada` and `tunde`, and fresh VAPID keys.
+3. Build and start (use a separate folder if `npm run dev` is running, so `.next` is not overwritten): `npm run build` then `$env:NODE_ENV='production'; npx next start -p 3111`. To build into `.next-test`, set `NEXT_DIST_DIR` and add `distDir: process.env.NEXT_DIST_DIR || '.next'` to `next.config.mjs` for the test run.
+4. In another terminal start `node .tmp-test/fake-supabase.mjs`. Restart it before each full run for an empty database.
+5. Run `node .tmp-test/smoke.mjs`, `node .tmp-test/ui1.mjs` and `node .tmp-test/ui3.mjs`.

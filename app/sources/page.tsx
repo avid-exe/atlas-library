@@ -8,7 +8,7 @@ export const revalidate = 300;
 export const metadata: Metadata = { title: 'Sources — Atlas Library', description: 'Every official source behind Atlas Library guides, with verification status.' };
 
 export default async function SourcesPage() {
-  const all = (await getGuides()).map((g) => ({ ...g.source, category: g.category, status: statusOf(g.source.lastVerified, g.validUntil), key: g.slug }));
+  const all = (await getGuides()).map((g) => ({ ...g.source, category: g.category, status: statusOf(g.source.lastVerified, g.validUntil), validUntil: g.validUntil ?? null, key: g.slug }));
   return (
     <PageShell>
       <PageIntro title="Sources" intro="The official pages behind every guide, and when each was last checked." />

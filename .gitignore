@@ -8,6 +8,7 @@
 
 # next.js
 /.next/
+/.next-test/
 /out/
 
 # production
@@ -32,3 +33,6 @@
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local test scratch
+/.tmp-test/

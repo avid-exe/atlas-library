@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Moon, Sun } from 'lucide-react';
+import { Download, Moon, Sun } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -23,6 +23,29 @@ function ThemeToggle() {
   );
 }
 
+type InstallPrompt = Event & { prompt: () => Promise<void> };
+
+// Shown only when the browser says the app can be installed (it fires beforeinstallprompt).
+function InstallButton() {
+  const [evt, setEvt] = useState<InstallPrompt | null>(null);
+  useEffect(() => {
+    const onPrompt = (e: Event) => { e.preventDefault(); setEvt(e as InstallPrompt); };
+    const onInstalled = () => setEvt(null);
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onPrompt);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+  if (!evt) return null;
+  return (
+    <Button variant="secondary" size="sm" onClick={async () => { const e = evt; setEvt(null); await e.prompt(); }}>
+      <Download />Install app
+    </Button>
+  );
+}
+
 const NAV = [['/guides', 'Guides'], ['/updates', 'Updates'], ['/sources', 'Sources']];
 
 export function SiteHeader() {
@@ -39,7 +62,7 @@ export function SiteHeader() {
             </Link>
           ))}
         </nav>
-        <div className="ml-auto flex items-center gap-2 sm:ml-0"><ThemeToggle /></div>
+        <div className="ml-auto flex items-center gap-2 sm:ml-0"><InstallButton /><ThemeToggle /></div>
       </div>
     </header>
   );
