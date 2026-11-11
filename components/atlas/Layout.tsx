@@ -2,23 +2,20 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { SiteHeader } from './Header';
 import { LogoMark } from './LogoMark';
+import { ContentRefresh } from './ContentRefresh';
 
 export function SiteFooter() {
   return (
-    <footer className="mt-20 border-t border-border not-print">
-      <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-8 text-sm text-muted-foreground md:flex-row md:items-center md:justify-between">
-        <div className="flex items-center gap-3">
-          <LogoMark className="size-6" />
-          <p>Use the linked official source for current requirements and time-sensitive updates.</p>
+    <footer className="mt-16 border-t border-border bg-card not-print">
+      <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-6 text-sm sm:px-6 sm:py-8 text-muted-foreground md:flex-row md:items-center md:justify-between md:gap-8">
+        <div className="flex max-w-md items-start gap-3">
+          <LogoMark className="mt-0.5 size-6 shrink-0" />
+          <p className="min-w-0 leading-relaxed">Use the linked official source for current requirements and time-sensitive updates.</p>
         </div>
-        <nav aria-label="Footer" className="flex flex-wrap gap-x-2">
-          <Link href="/terms" className="hover:text-foreground">Terms of Use</Link>
-          <span aria-hidden="true">|</span>
-          <Link href="/privacy" className="hover:text-foreground">Privacy Policy</Link>
-          <span aria-hidden="true">|</span>
-          <Link href="/contact" className="hover:text-foreground">Contact Us</Link>
-          <span aria-hidden="true">|</span>
-          <Link href="/install" className="hover:text-foreground">Install app</Link>
+        <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-4 gap-y-1 sm:gap-x-5 md:shrink-0">
+          <Link href="/terms" className="inline-flex min-h-11 items-center whitespace-nowrap hover:text-foreground">Terms of Use</Link>
+          <Link href="/privacy" className="inline-flex min-h-11 items-center whitespace-nowrap hover:text-foreground">Privacy Policy</Link>
+          <Link href="/contact" className="inline-flex min-h-11 items-center whitespace-nowrap hover:text-foreground">Contact Us</Link>
         </nav>
       </div>
     </footer>
@@ -35,7 +32,8 @@ export function PageShell({ children, narrow }: { children: ReactNode; narrow?: 
         Skip to main content
       </a>
       <SiteHeader />
-      <main id="main-content" tabIndex={-1} className={`mx-auto w-full flex-1 px-4 pt-10 focus:outline-none ${narrow ? 'max-w-[760px]' : 'max-w-6xl'}`}>
+      <ContentRefresh />
+      <main id="main-content" tabIndex={-1} className={`mx-auto w-full flex-1 px-4 pt-8 sm:px-6 sm:pt-12 focus:outline-none ${narrow ? 'max-w-[760px]' : 'max-w-6xl'}`}>
         {children}
       </main>
       <SiteFooter />
@@ -45,9 +43,9 @@ export function PageShell({ children, narrow }: { children: ReactNode; narrow?: 
 
 export function PageIntro({ title, intro }: { title: string; intro: string }) {
   return (
-    <div className="mb-8">
+    <div className="mb-8 border-b border-border pb-6">
       <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
-      <p className="mt-2 max-w-2xl text-muted-foreground">{intro}</p>
+      <p className="mt-3 max-w-2xl leading-relaxed text-muted-foreground">{intro}</p>
     </div>
   );
 }

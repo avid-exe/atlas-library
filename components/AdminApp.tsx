@@ -12,7 +12,12 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
-import { daysLeft, fmt, statusOf } from '@/lib/status';
+import { FEEDBACK_TYPES } from '@/lib/feedback';
+import { MAX_RECOMMENDED } from '@/lib/recommend';
+import { audienceText } from '@/lib/audience';
+import { ST_VALUES, daysLeft, fmt, label as statusLabel, statusOf } from '@/lib/status';
+import { DraftTools, clearDraft } from '@/components/atlas/DraftTools';
+import type { GuideSuggestion } from '@/lib/guide-suggestions';
 
 type R = Record<string, any>;
 async function call(method: string, path: string, body?: unknown) {
@@ -69,31 +74,73 @@ function SignIn({ onDone }: { onDone: (user: string) => void }) {
   );
 }
 
-// Multi-select for departments. Empty means the item is shown to everyone.
-function DepartmentSelect({ id, departments, value, onChange }: { id: string; departments: R[]; value: string[]; onChange: (v: string[]) => void }) {
-  const faculties = Array.from(new Set(departments.map((d) => d.faculty as string)));
-  const toggle = (dept: string, on: boolean) => onChange(on ? [...value, dept] : value.filter((x) => x !== dept));
+type SearchProps = { q: string; setQ: (v: string) => void };
+
+// Every word typed must appear somewhere in the listed fields, so "ada hostel" narrows the list down.
+const has = (q: string, ...fields: unknown[]) => {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const text = fields.map((f) => String(f ?? '')).join(' ').toLowerCase();
+  return words.every((w) => text.includes(w));
+};
+
+// One search box at the top of each tab. The text is kept in AdminApp, so it survives switching tabs.
+function SearchBar({ id, label, hint, value, onChange, shown }: { id: string; label: string; hint: string; value: string; onChange: (v: string) => void; shown: number }) {
   return (
-    <fieldset className="space-y-2 rounded-xl border border-border p-4">
-      <legend className="px-1 text-sm font-medium">Departments</legend>
-      <p id={`${id}-hint`} className="text-xs text-muted-foreground">Leave empty to show to everyone.</p>
-      {departments.length ? (
-        <div aria-describedby={`${id}-hint`} className="max-h-56 space-y-3 overflow-y-auto">
-          {faculties.map((f) => (
-            <div key={f || 'none'}>
-              {f && <p className="mb-1 text-xs font-medium text-muted-foreground">{f}</p>}
-              <div className="grid gap-1.5 sm:grid-cols-2">
-                {departments.filter((d) => d.faculty === f).map((d) => (
-                  <div key={d.id} className="flex items-center gap-2">
-                    <Checkbox id={`${id}-${d.id}`} checked={value.includes(d.id)} onCheckedChange={(v) => toggle(d.id, v === true)} />
-                    <Label htmlFor={`${id}-${d.id}`} className="font-normal">{d.name}</Label>
-                  </div>
-                ))}
-              </div>
+    <div className="mb-4">
+      <Label htmlFor={id}>{label}</Label>
+      <div className="relative mt-1 flex max-w-sm items-center gap-2">
+        <Search aria-hidden="true" className="pointer-events-none absolute left-3 size-4 text-muted-foreground" />
+        <Input id={id} type="search" autoComplete="off" placeholder={hint} value={value} onChange={(e) => onChange(e.target.value)} className="h-9 bg-card pl-9" />
+        {value && <Button type="button" variant="ghost" size="sm" onClick={() => onChange('')}>Clear</Button>}
+      </div>
+      <p role="status" aria-live="polite" className="mt-1.5 min-h-5 text-xs text-muted-foreground">{shown} {shown === 1 ? 'result' : 'results'}</p>
+    </div>
+  );
+}
+
+// Pick up to 3 published guides to recommend under an update. Guides that are no longer published stay listed
+// so the editor can see and remove them, but students never see them.
+function GuidePicker({ id, guides, value, onChange }: { id: string; guides: R[]; value: string[]; onChange: (v: string[]) => void }) {
+  const [q, setQ] = useState('');
+  const full = value.length >= MAX_RECOMMENDED;
+  const list = guides.filter((g) => g.published && has(q, g.title, g.slug, g.category)).slice(0, 50);
+  const info = (slug: string) => guides.find((g) => g.slug === slug);
+  return (
+    <fieldset className="space-y-3 rounded-xl border border-border p-4">
+      <legend className="px-1 text-sm font-medium">Recommended guides (optional, up to {MAX_RECOMMENDED})</legend>
+      <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+        Shown as cards under the update. If a guide is later unpublished or deleted, students stop seeing it. If you pick exactly one and send the update as a notification, tapping the notification opens that guide.
+      </p>
+      {value.length > 0 && (
+        <ul className="flex flex-wrap gap-2" aria-label="Selected guides">
+          {value.map((slug) => {
+            const g = info(slug);
+            const live = !!g && g.published;
+            return (
+              <li key={slug} className="flex items-center gap-1 rounded-full border border-border bg-muted py-0.5 pl-3 text-sm">
+                <span>{g?.title ?? slug}{!live && <span className="text-xs text-muted-foreground"> (hidden: {g ? 'not published' : 'deleted'})</span>}</span>
+                <Button type="button" size="sm" variant="ghost" aria-label={`Remove ${g?.title ?? slug}`} onClick={() => onChange(value.filter((x) => x !== slug))}>Remove</Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <Label htmlFor={`${id}-q`} className="sr-only">Search published guides</Label>
+      <Input id={`${id}-q`} type="search" autoComplete="off" placeholder="Search published guides" value={q} onChange={(e) => setQ(e.target.value)} className="h-9 bg-card" aria-describedby={`${id}-hint`} />
+      <div role="group" aria-label="Published guides" className="max-h-48 space-y-1.5 overflow-y-auto">
+        {list.map((g) => {
+          const on = value.includes(g.slug);
+          return (
+            <div key={g.slug} className="flex items-center gap-2">
+              <Checkbox id={`${id}-${g.slug}`} checked={on} disabled={!on && full} onCheckedChange={(v) => onChange(v === true ? [...value, g.slug] : value.filter((x) => x !== g.slug))} />
+              <Label htmlFor={`${id}-${g.slug}`} className="font-normal">{g.title} <span className="text-xs text-muted-foreground">{g.category}</span></Label>
             </div>
-          ))}
-        </div>
-      ) : <p className="text-sm text-muted-foreground">No departments yet. Add them in the Departments tab.</p>}
+          );
+        })}
+        {!list.length && <p className="text-sm text-muted-foreground">{guides.some((g) => g.published) ? 'No published guides match.' : 'No published guides yet.'}</p>}
+      </div>
+      <p role="status" aria-live="polite" className="text-xs text-muted-foreground">{value.length} of {MAX_RECOMMENDED} selected{full ? '. Remove one to pick another.' : '.'}</p>
     </fieldset>
   );
 }
@@ -103,16 +150,19 @@ export default function AdminApp() {
   const [tab, setTab] = useState('comments');
   const [prefillGuide, setPrefillGuide] = useState<string | null>(null);
   const [comments, setComments] = useState<R[]>([]);
-  const [departments, setDepartments] = useState<R[]>([]);
+  const faculties: R[] = [];
+  const departments: R[] = [];
+  // Search text per tab. Kept here (not inside each tab) so it is still there after switching tabs.
+  const [search, setSearch] = useState<Record<string, string>>({});
   const loadComments = useCallback(async () => { const r = await call('GET', 'data/comments'); setComments(r.j.rows ?? []); }, []);
-  const loadDepartments = useCallback(async () => { const r = await call('GET', 'data/departments'); setDepartments(r.j.rows ?? []); }, []);
   useEffect(() => { call('GET', 'auth').then((r) => setSt(r.j as any)); }, []);
-  useEffect(() => { if (st?.admin) { loadComments(); loadDepartments(); } }, [st?.admin, loadComments, loadDepartments]);
+  useEffect(() => { if (st?.admin) { loadComments(); } }, [st?.admin, loadComments]);
 
   if (!st) return <p className="text-muted-foreground">Loading…</p>;
   if (!st.configured) return <p>Admin is not set up. Add SUPABASE_URL, SUPABASE_SERVICE_KEY, IP_SALT and ADMIN_USERS (or ADMIN_PASSWORD) to your environment variables, then redeploy.</p>;
   if (!st.admin) return <SignIn onDone={(user) => setSt({ ...st, admin: true, user })} />;
   const pending = comments.filter((c) => !c.approved).length;
+  const bind = (k: string): SearchProps => ({ q: search[k] ?? '', setQ: (v) => setSearch((p) => ({ ...p, [k]: v })) });
 
   const handleCreateFromSearch = (term: string) => {
     setPrefillGuide(term);
@@ -136,45 +186,39 @@ export default function AdminApp() {
             </TabsTrigger>
             <TabsTrigger value="guides">Guides</TabsTrigger>
             <TabsTrigger value="updates">Updates</TabsTrigger>
-            <TabsTrigger value="departments">Departments</TabsTrigger>
             <TabsTrigger value="reports">Reports</TabsTrigger>
             <TabsTrigger value="searches">Searches</TabsTrigger>
             <TabsTrigger value="history">History</TabsTrigger>
           </TabsList>
         </div>
-        <TabsContent value="comments" className="mt-6"><CommentsTab comments={comments} reload={loadComments} /></TabsContent>
+        <TabsContent value="comments" className="mt-6"><CommentsTab comments={comments} reload={loadComments} {...bind('comments')} /></TabsContent>
         <TabsContent value="guides" className="mt-6">
-          <GuidesTab departments={departments} prefillTitle={prefillGuide} onClearPrefill={() => setPrefillGuide(null)} />
+          <GuidesTab faculties={faculties} departments={departments} prefillTitle={prefillGuide} onClearPrefill={() => setPrefillGuide(null)} {...bind('guides')} />
         </TabsContent>
-        <TabsContent value="updates" className="mt-6"><UpdatesTab departments={departments} /></TabsContent>
-        <TabsContent value="departments" className="mt-6"><DepartmentsTab rows={departments} reload={loadDepartments} /></TabsContent>
-        <TabsContent value="reports" className="mt-6"><ReportsTab /></TabsContent>
-        <TabsContent value="searches" className="mt-6"><SearchesTab onCreateGuide={handleCreateFromSearch} /></TabsContent>
-        <TabsContent value="history" className="mt-6"><HistoryTab /></TabsContent>
+        <TabsContent value="updates" className="mt-6"><UpdatesTab faculties={faculties} departments={departments} {...bind('updates')} /></TabsContent>
+        <TabsContent value="reports" className="mt-6"><ReportsTab {...bind('reports')} /></TabsContent>
+        <TabsContent value="searches" className="mt-6"><SearchesTab onCreateGuide={handleCreateFromSearch} {...bind('searches')} /></TabsContent>
+        <TabsContent value="history" className="mt-6"><HistoryTab {...bind('history')} /></TabsContent>
       </Tabs>
     </>
   );
 }
 
-function CommentsTab({ comments, reload }: { comments: R[]; reload: () => void }) {
-  const [filter, setFilter] = useState('');
+function CommentsTab({ comments, reload, q, setQ }: { comments: R[]; reload: () => void } & SearchProps) {
+  const [replyId, setReplyId] = useState<string | null>(null);
+  const [reply, setReply] = useState('');
+  const [replyBusy, setReplyBusy] = useState(false);
+  const [replyNote, setReplyNote] = useState('');
   const sorted = [...comments]
-    .filter((c) => !filter.trim() || `${c.guide_slug} ${c.body} ${c.ai_verdict || ''}`.toLowerCase().includes(filter.toLowerCase().trim()))
+    .filter((c) => has(q, c.guide_slug, c.body, c.ai_verdict, c.ai_reason, c.approved ? 'approved' : 'pending'))
     .sort((a, b) => Number(a.approved) - Number(b.approved) || b.created_at.localeCompare(a.created_at));
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2 max-w-sm">
-        <Input
-          placeholder="Filter comments by slug or text..."
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          className="h-9 bg-card"
-        />
-        {filter && <Button variant="ghost" size="sm" onClick={() => setFilter('')}>Clear</Button>}
-      </div>
+      <SearchBar id="s-comments" label="Search comments" hint="Guide, text or AI verdict" value={q} onChange={setQ} shown={sorted.length} />
+      {replyNote && <p role="status" className="text-sm">{replyNote}</p>}
       {!sorted.length ? (
-        <p className="text-muted-foreground">{filter ? 'No comments match your filter.' : 'No comments yet.'}</p>
+        <p className="text-muted-foreground">{q.trim() ? 'No comments match your search.' : 'No comments yet.'}</p>
       ) : (
         <ul className="space-y-3">
           {sorted.map((c) => (
@@ -184,18 +228,35 @@ function CommentsTab({ comments, reload }: { comments: R[]; reload: () => void }
                   ? <span className="inline-flex items-center rounded-full border border-verified-border bg-verified-bg px-2.5 py-0.5 text-xs font-medium text-verified-text">Approved</span>
                   : <NeutralBadge>Pending</NeutralBadge>}
                 {c.ai_verdict && <NeutralBadge>AI: {c.ai_verdict}</NeutralBadge>}
+                {c.is_admin && <NeutralBadge>Admin</NeutralBadge>}
+                {c.parent_id && <NeutralBadge>Reply</NeutralBadge>}
                 {c.ai_reason && <span className="text-sm text-muted-foreground">{c.ai_reason}</span>}
               </div>
               <p className="mt-2 text-xs text-muted-foreground">{c.guide_slug} · {new Date(c.created_at).toLocaleString('en-GB', { timeZone: 'UTC' })}</p>
               <p className="mt-2 whitespace-pre-wrap">{c.body}</p>
-              <div className="mt-3 flex gap-2">
+              {c.parent_id && <p className="mt-2 text-xs text-muted-foreground">Replying to: {comments.find((p) => p.id === c.parent_id)?.body ?? 'Earlier comment'}</p>}
+              <div className="mt-3 flex flex-wrap gap-2">
                 <Button size="sm" variant={c.approved ? 'secondary' : 'default'} onClick={async () => { await call('PATCH', 'data/comments', { id: c.id, approved: !c.approved }); reload(); }}>
                   {c.approved ? 'Hide' : 'Approve'}
                 </Button>
-                <Confirm title="Delete this comment?" onConfirm={async () => { await call('DELETE', 'data/comments?key=' + c.id); reload(); }}>
+                <Button size="sm" variant="secondary" disabled={!c.approved || replyBusy} onClick={() => { setReplyId(c.id); setReply(''); setReplyNote(''); }}>Reply as admin</Button>
+                <Confirm title="Delete this comment and its replies?" onConfirm={async () => { await call('DELETE', 'data/comments?key=' + c.id); reload(); }}>
                   <Button size="sm" variant="ghost">Delete</Button>
                 </Confirm>
               </div>
+              {replyId === c.id && <form className="mt-3 space-y-2" onSubmit={async (e) => {
+                e.preventDefault(); setReplyBusy(true); setReplyNote('');
+                try {
+                  const r = await call('POST', 'comments/reply', { parent_id: c.id, body: reply });
+                  if (!r.ok) { setReplyNote(r.j.error || 'Could not post reply.'); return; }
+                  setReplyId(null); setReply(''); setReplyNote('Admin reply posted.'); reload();
+                } catch { setReplyNote('Could not post reply. Try again.'); }
+                finally { setReplyBusy(false); }
+              }}>
+                <Label htmlFor={`admin-reply-${c.id}`}>Your admin reply</Label>
+                <Textarea id={`admin-reply-${c.id}`} value={reply} onChange={(e) => setReply(e.target.value)} minLength={3} maxLength={600} required disabled={replyBusy} />
+                <div className="flex flex-wrap gap-2"><Button type="submit" size="sm" disabled={replyBusy || reply.trim().length < 3}>{replyBusy ? 'Posting…' : 'Post reply'}</Button><Button type="button" variant="ghost" size="sm" disabled={replyBusy} onClick={() => setReplyId(null)}>Cancel</Button></div>
+              </form>}
             </li>
           ))}
         </ul>
@@ -204,25 +265,27 @@ function CommentsTab({ comments, reload }: { comments: R[]; reload: () => void }
   );
 }
 
-const emptyGuide: R = { slug: '', title: '', category: '', summary: '', steps: '', mistakes: '', images: [], source_title: '', source_owner: 'UNILESA', source_url: '', last_verified: null, published: true, key_facts: '', troubleshooting: '', related: '', valid_until: null, departments: [] };
+const emptyGuide: R = { slug: '', title: '', category: '', summary: '', steps: '', mistakes: '', images: [], source_title: '', source_owner: 'UNILESA', source_url: '', last_verified: null, published: true, key_facts: '', troubleshooting: '', related: '', valid_until: null, status_override: '', audience_faculties: [], audience_departments: [] };
 
 const toForm = (r: R): R => ({
   ...r, steps: (r.steps ?? []).join('\n'), mistakes: (r.mistakes ?? []).join('\n'), images: r.images ?? [],
   key_facts: (r.key_facts ?? []).map((f: R) => `${f.label}: ${f.value}`).join('\n'),
   troubleshooting: (r.troubleshooting ?? []).map((t: R) => `${t.q} | ${t.a}`).join('\n'),
-  related: (r.related ?? []).join(', '), valid_until: r.valid_until ?? null, departments: r.departments ?? [],
+  related: (r.related ?? []).join(', '), valid_until: r.valid_until ?? null, status_override: r.status_override ?? '',
+  audience_faculties: r.audience_faculties ?? [], audience_departments: r.audience_departments ?? [],
 });
 const split = (l: string, d: string) => { const i = l.indexOf(d); return [l.slice(0, i).trim(), l.slice(i + 1).trim()]; };
 const fromForm = (g: R): R => ({
-  ...g, slug: slugify(g.slug), steps: lines(g.steps), mistakes: lines(g.mistakes), last_verified: g.last_verified || null, valid_until: g.valid_until || null,
+  ...g, slug: slugify(g.slug), steps: lines(g.steps), mistakes: lines(g.mistakes), last_verified: g.last_verified || null, valid_until: g.valid_until || null, status_override: g.status_override || null,
   key_facts: lines(g.key_facts).filter((l) => l.includes(':')).map((l) => split(l, ':')).filter(([a, b]) => a && b).map(([label, value]) => ({ label, value })),
   troubleshooting: lines(g.troubleshooting).filter((l) => l.includes('|')).map((l) => split(l, '|')).filter(([a, b]) => a && b).map(([q, a]) => ({ q, a })),
   related: g.related.split(',').map((x: string) => x.trim()).filter(Boolean),
 });
 
 function attention(r: R): string | null {
-  if (!r.published || (r.valid_until && r.valid_until < today())) return null;
+  if (!r.published || r.status_override === 'closed' || (!r.status_override && r.valid_until && r.valid_until < today())) return null;
   if (r.link_ok === false) return 'Official link is not working';
+  if (r.status_override) return null; // an editor set the status by hand, so the date rules do not apply
   if (!r.last_verified) return 'Never verified';
   const left = daysLeft(r.last_verified);
   if (left !== null && left < 0) return 'Expired: not re-verified in over 90 days';
@@ -230,10 +293,9 @@ function attention(r: R): string | null {
   return null;
 }
 
-function GuidesTab({ departments, prefillTitle, onClearPrefill }: { departments: R[]; prefillTitle?: string | null; onClearPrefill?: () => void }) {
+function GuidesTab({ faculties, departments, prefillTitle, onClearPrefill, q, setQ }: { faculties: R[]; departments: R[]; prefillTitle?: string | null; onClearPrefill?: () => void } & SearchProps) {
   const [rows, setRows] = useState<R[]>([]);
   const [editing, setEditing] = useState<{ row: R; isNew: boolean } | null>(null);
-  const [filter, setFilter] = useState('');
   const [msg, setMsg] = useState('');
   const load = useCallback(async () => { const r = await call('GET', 'data/guides'); setRows(r.j.rows ?? []); }, []);
   useEffect(() => { load(); }, [load]);
@@ -249,13 +311,11 @@ function GuidesTab({ departments, prefillTitle, onClearPrefill }: { departments:
   }, [prefillTitle, onClearPrefill]);
 
   if (editing) {
-    return <GuideEditor departments={departments} initial={editing.row} isNew={editing.isNew} onCancel={() => setEditing(null)} onDone={() => { setEditing(null); setMsg('Guide saved.'); load(); }} />;
+    return <GuideEditor faculties={faculties} departments={departments} initial={editing.row} isNew={editing.isNew} onCancel={() => setEditing(null)} onDone={(note) => { setEditing(null); setMsg(note || 'Guide saved.'); load(); }} />;
   }
 
   const needs = rows.map((r) => ({ r, why: attention(r) })).filter((x) => x.why);
-  const filteredRows = rows.filter((r) =>
-    !filter.trim() || `${r.title} ${r.slug} ${r.category}`.toLowerCase().includes(filter.toLowerCase().trim())
-  );
+  const filteredRows = rows.filter((r) => has(q, r.title, r.slug, r.category, r.summary, r.published ? '' : 'draft'));
   const edit = (r: R) => { setMsg(''); setEditing({ row: toForm(r), isNew: false }); };
 
   return (
@@ -269,18 +329,9 @@ function GuidesTab({ departments, prefillTitle, onClearPrefill }: { departments:
             Import starter guides
           </Button>
         </div>
-        {rows.length > 0 && (
-          <div className="w-full sm:w-64">
-            <Input
-              placeholder="Search guides by title or slug..."
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-              className="h-9 bg-card"
-            />
-          </div>
-        )}
       </div>
       <p role="status" className="mt-2 min-h-5 text-sm text-muted-foreground">{msg}</p>
+      <div className="mt-2"><SearchBar id="s-guides" label="Search guides" hint="Title, slug, category or summary" value={q} onChange={setQ} shown={filteredRows.length} /></div>
       {needs.length > 0 && (
         <section className="mt-2 rounded-xl border border-review-border bg-review-bg p-4 text-review-text" aria-label="Needs attention">
           <h3 className="font-semibold">Needs attention ({needs.length})</h3>
@@ -303,12 +354,12 @@ function GuidesTab({ departments, prefillTitle, onClearPrefill }: { departments:
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                   <span className="text-xs">{r.category}</span>
                   <span className="text-xs font-mono text-muted-foreground/80">/{r.slug}</span>
-                  {r.published ? <StatusBadge status={statusOf(r.last_verified, r.valid_until)} /> : <NeutralBadge>Draft</NeutralBadge>}
-                  {r.departments?.length > 0 && <NeutralBadge>{r.departments.length} {r.departments.length === 1 ? 'department' : 'departments'}</NeutralBadge>}
+                  {r.published ? <StatusBadge status={statusOf(r.last_verified, r.valid_until, r.status_override)} /> : <NeutralBadge>Draft</NeutralBadge>}
+                  {r.published && r.status_override && <NeutralBadge>Status set by hand</NeutralBadge>}
                 </div>
                 {r.last_verified && r.verified_by && <p className="mt-1 text-xs text-muted-foreground">Last verified by {r.verified_by} on {fmt(r.last_verified)}</p>}
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="secondary" onClick={() => edit(r)}>Edit</Button>
                 <Confirm title={`Delete "${r.title}"?`} onConfirm={async () => { await call('DELETE', 'data/guides?key=' + r.slug); load(); }}>
                   <Button size="sm" variant="ghost">Delete</Button>
@@ -316,7 +367,7 @@ function GuidesTab({ departments, prefillTitle, onClearPrefill }: { departments:
               </div>
             </Row>
           ))}
-          {!filteredRows.length && <p className="text-muted-foreground">No guides match your filter.</p>}
+          {!filteredRows.length && <p className="text-muted-foreground">No guides match your search.</p>}
         </ul>
       ) : (
         <p className="mt-2 rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">
@@ -327,10 +378,14 @@ function GuidesTab({ departments, prefillTitle, onClearPrefill }: { departments:
   );
 }
 
-function GuideEditor({ departments, initial, isNew, onDone, onCancel }: { departments: R[]; initial: R; isNew: boolean; onDone: () => void; onCancel: () => void }) {
+function GuideEditor({ faculties, departments, initial, isNew, onDone, onCancel }: { faculties: R[]; departments: R[]; initial: R; isNew: boolean; onDone: (note?: string) => void; onCancel: () => void }) {
   const [g, setG] = useState<R>(initial);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
+  const [suggesting, setSuggesting] = useState(false);
+  const [suggestion, setSuggestion] = useState<(GuideSuggestion & { steps: string; title: string }) | null>(null);
+  const [suggestionNote, setSuggestionNote] = useState('');
+  const suggestionStale = !!suggestion && (suggestion.steps !== g.steps || suggestion.title !== g.title);
   const set = (k: string, v: unknown) => setG((p) => ({ ...p, [k]: v }));
 
   async function onFiles(files: FileList | null) {
@@ -355,7 +410,7 @@ function GuideEditor({ departments, initial, isNew, onDone, onCancel }: { depart
     setSaving(true); setMsg('Saving…');
     const r = await call('POST', 'data/guides', fromForm(g));
     setSaving(false);
-    r.ok ? onDone() : setMsg(r.j.error || 'Save failed.');
+    if (r.ok) { clearDraft('atlas-draft-guide-' + (initial.slug || 'new')); onDone(r.j.notificationWarning || 'Guide saved.'); } else setMsg(r.j.error || 'Save failed.');
   }
 
   return (
@@ -364,12 +419,37 @@ function GuideEditor({ departments, initial, isNew, onDone, onCancel }: { depart
         <h2 className="text-xl font-semibold">{isNew ? 'New guide' : 'Edit guide'}</h2>
         <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
       </div>
+      <DraftTools storageKey={"atlas-draft-guide-" + (initial.slug || "new")} value={g} restore={setG} />
       <Field id="g-title" label="Title"><Input id="g-title" value={g.title} onChange={(e) => { set('title', e.target.value); if (isNew) set('slug', slugify(e.target.value)); }} /></Field>
       <Field id="g-slug" label="Slug"><Input id="g-slug" value={g.slug} readOnly={!isNew} onChange={(e) => set('slug', slugify(e.target.value))} className="read-only:bg-muted" /></Field>
       <Field id="g-cat" label="Category"><Input id="g-cat" value={g.category} onChange={(e) => set('category', e.target.value)} /></Field>
       <Field id="g-sum" label="Summary"><Textarea id="g-sum" rows={2} value={g.summary} onChange={(e) => set('summary', e.target.value)} /></Field>
       <Field id="g-kf" label="At a glance (one per line, Label: value)"><Textarea id="g-kf" rows={3} placeholder={'Opens: Friday, 6 November, 10:00 a.m.\nWho: Fresh and returning students'} value={g.key_facts} onChange={(e) => set('key_facts', e.target.value)} /></Field>
       <Field id="g-steps" label="Steps (one per line)"><Textarea id="g-steps" rows={5} value={g.steps} onChange={(e) => set('steps', e.target.value)} /></Field>
+      <section className="space-y-3 rounded-xl border border-border bg-muted/40 p-4" aria-label="AI writing suggestions">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div><h3 className="text-sm font-medium">Let Groq draft the short version</h3><p className="mt-1 text-xs text-muted-foreground">Uses your steps to suggest a summary and at-a-glance facts. Review before applying.</p></div>
+          <Button type="button" variant="secondary" size="sm" disabled={suggesting || saving || String(g.steps).trim().length < 20} onClick={async () => {
+            setSuggesting(true); setSuggestionNote(''); setSuggestion(null);
+            const steps = g.steps, title = g.title;
+            try {
+              const r = await call('POST', 'guides/suggest', { steps, title });
+              if (!r.ok) { setSuggestionNote(r.j.error || 'Could not generate suggestions.'); return; }
+              setSuggestion({ ...(r.j as GuideSuggestion), steps, title });
+            } catch { setSuggestionNote('Could not reach Groq. Please try again.'); }
+            finally { setSuggesting(false); }
+          }}>{suggesting ? 'Drafting…' : 'Suggest with Groq'}</Button>
+        </div>
+        {suggestionNote && <p role="status" className="text-sm">{suggestionNote}</p>}
+        {suggestion && <div className="space-y-3">
+          {suggestionStale && <p role="status" className="text-sm text-review-text">Your title or steps changed. Generate a new suggestion before applying.</p>}
+          <div><h4 className="text-xs font-semibold">Suggested summary</h4><p className="mt-1 text-sm">{suggestion.summary}</p><Button type="button" variant="secondary" size="sm" className="mt-2" disabled={suggestionStale || saving} onClick={() => { set('summary', suggestion.summary); setSuggestionNote('Summary applied to the draft. Save the guide when ready.'); }}>{g.summary ? 'Replace summary' : 'Use summary'}</Button></div>
+          <div><h4 className="text-xs font-semibold">Suggested at-a-glance facts</h4>
+            {suggestion.key_facts.length ? <><ul className="mt-2 space-y-2">{suggestion.key_facts.map((f, i) => <li key={i} className="text-sm"><strong>{f.label}:</strong> {f.value}<p className="mt-0.5 text-xs text-muted-foreground">From your steps: “{f.evidence}”</p></li>)}</ul><Button type="button" variant="secondary" size="sm" className="mt-2" disabled={suggestionStale || saving} onClick={() => { set('key_facts', suggestion.key_facts.map((f) => `${f.label}: ${f.value}`).join('\n')); setSuggestionNote('At-a-glance facts applied to the draft. Save the guide when ready.'); }}>{g.key_facts ? 'Replace at-a-glance facts' : 'Use at-a-glance facts'}</Button></> : <p className="mt-1 text-sm text-muted-foreground">No specific facts found in the steps. Your existing facts will stay as they are.</p>}
+          </div>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setSuggestion(null)}>Dismiss suggestions</Button>
+        </div>}
+      </section>
       <Field id="g-mis" label="Mistakes to avoid (one per line)"><Textarea id="g-mis" rows={3} value={g.mistakes} onChange={(e) => set('mistakes', e.target.value)} /></Field>
       <Field id="g-ts" label="If something goes wrong (one per line, Question | Answer). Only add answers confirmed by the office."><Textarea id="g-ts" rows={3} placeholder="My PIN did not arrive | Answer confirmed by Student Affairs" value={g.troubleshooting} onChange={(e) => set('troubleshooting', e.target.value)} /></Field>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -381,15 +461,23 @@ function GuideEditor({ departments, initial, isNew, onDone, onCancel }: { depart
         <Field id="g-rel" label="Related guides (slugs, comma separated)"><Input id="g-rel" value={g.related} onChange={(e) => set('related', e.target.value)} /></Field>
         <Field id="g-vu" label="Valid until (guide shows Closed after this date)"><Input id="g-vu" type="date" value={g.valid_until ?? ''} onChange={(e) => set('valid_until', e.target.value || null)} /></Field>
       </div>
-      <Field id="g-lv" label="Last verified">
-        <div className="flex gap-2">
-          <Input id="g-lv" type="date" value={g.last_verified ?? ''} onChange={(e) => set('last_verified', e.target.value || null)} className="max-w-48" />
-          <Button type="button" variant="secondary" onClick={() => set('last_verified', today())}>Verified today</Button>
+      <Field id="g-schedule" label="Schedule publication (your local time, optional)"><Input id="g-schedule" type="datetime-local" value={g.publish_at ? new Date(new Date(g.publish_at).getTime() - new Date(g.publish_at).getTimezoneOffset() * 60000).toISOString().slice(0,16) : ''} onChange={(e) => setG((p) => ({ ...p, publish_at: e.target.value ? new Date(e.target.value).toISOString() : null, published: e.target.value ? false : p.published }))} /><p className="text-xs text-muted-foreground">Stays unpublished until the scheduled job runs. Clear this to publish manually.</p></Field>
+      <Field id="g-lv" label="Last checked against the official source">
+        <div className="flex flex-wrap gap-2">
+          <Input id="g-lv" type="date" max={today()} value={g.last_verified ?? ''} onChange={(e) => set('last_verified', e.target.value || null)} className="max-w-48" />
+          <Button type="button" variant="secondary" onClick={() => set('last_verified', today())}>Checked today</Button>
         </div>
       </Field>
-      <DepartmentSelect id="g-dept" departments={departments} value={g.departments ?? []} onChange={(v) => set('departments', v)} />
+      <Field id="g-status" label="Status shown to students (optional)">
+        <select id="g-status" value={g.status_override ?? ''} onChange={(e) => set('status_override', e.target.value)} aria-describedby="g-status-hint" className="flex h-9 w-full max-w-sm rounded-md border border-input bg-card px-3 text-base shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring md:text-sm">
+          <option value="">Automatic (now: {statusLabel[statusOf(g.last_verified || null, g.valid_until || null)]})</option>
+          {ST_VALUES.map((s) => <option key={s} value={s}>{statusLabel[s]}</option>)}
+        </select>
+        <p id="g-status-hint" className="text-xs text-muted-foreground">Automatic uses the last source-check date and Valid until. A manual status takes priority. Changing the date does not clear a manual status, and changing the status does not erase the check history.</p>
+        <p className="text-sm">Students will see: <strong>{statusLabel[statusOf(g.last_verified || null, g.valid_until || null, g.status_override || null)]}</strong>{g.last_verified ? ` · Last source check: ${fmt(g.last_verified)}` : ' · No source check recorded'}</p>
+      </Field>
       <div className="flex items-center gap-2">
-        <Checkbox id="g-pub" checked={!!g.published} onCheckedChange={(v) => set('published', v === true)} />
+        <Checkbox id="g-pub" disabled={!!g.publish_at} checked={!!g.published && !g.publish_at} onCheckedChange={(v) => set('published', v === true)} />
         <Label htmlFor="g-pub">Published</Label>
       </div>
       <fieldset className="space-y-3 rounded-xl border border-border p-4">
@@ -407,7 +495,7 @@ function GuideEditor({ departments, initial, isNew, onDone, onCancel }: { depart
           </div>
         ))}
       </fieldset>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={saving}>Save guide</Button>
         <Button type="button" variant="secondary" onClick={onCancel} disabled={saving}>Cancel</Button>
       </div>
@@ -416,8 +504,9 @@ function GuideEditor({ departments, initial, isNew, onDone, onCancel }: { depart
   );
 }
 
-function UpdatesTab({ departments }: { departments: R[] }) {
+function UpdatesTab({ faculties, departments, q, setQ }: { faculties: R[]; departments: R[] } & SearchProps) {
   const [rows, setRows] = useState<R[]>([]);
+  const [guideRows, setGuideRows] = useState<R[]>([]);
   const [u, setU] = useState<R | null>(null);
   const [push, setPush] = useState(false);
   const [pushOn, setPushOn] = useState(false);
@@ -426,13 +515,17 @@ function UpdatesTab({ departments }: { departments: R[] }) {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
   const load = useCallback(async () => { const r = await call('GET', 'data/announcements'); setRows(r.j.rows ?? []); }, []);
-  useEffect(() => { load(); call('GET', 'push').then((r) => setPushOn(!!r.j.configured)); }, [load]);
+  useEffect(() => {
+    load();
+    call('GET', 'push').then((r) => setPushOn(!!r.j.configured));
+    call('GET', 'data/guides').then((r) => setGuideRows(r.j.rows ?? []));
+  }, [load]);
 
   async function save(sendPush: boolean) {
     if (!u) return;
     setSaving(true); setMsg('');
     const { created_at, ...b } = u;
-    const r = await call('POST', 'data/announcements', { ...b, source_url: b.source_url || null, departments: b.departments ?? [] });
+    const r = await call('POST', 'data/announcements', { ...b, source_url: b.source_url || null, audience_faculties: b.audience_faculties ?? [], audience_departments: b.audience_departments ?? [], recommended_guides: b.recommended_guides ?? [] });
     if (!r.ok) { setSaving(false); return setMsg(r.j.error || 'Save failed.'); }
     let note = 'Update saved.';
     if (sendPush) {
@@ -441,14 +534,13 @@ function UpdatesTab({ departments }: { departments: R[] }) {
         ? `Update saved. Notification sent to ${p.j.sent} ${p.j.sent === 1 ? 'device' : 'devices'}.`
         : `Update saved, but the notification was not sent: ${p.j.error || 'unknown error'}`;
     }
-    setSaving(false); setU(null); setPush(false); setMsg(note); load();
+    clearDraft('atlas-draft-update-' + (u.id || 'new')); setSaving(false); setU(null); setPush(false); setMsg(note); load();
   }
 
   if (u) {
     const set = (k: string, v: unknown) => setU({ ...u, [k]: v });
-    const sendIt = push && !!u.active;
-    const names = (u.departments ?? []).map((id: string) => departments.find((d) => d.id === id)?.name ?? id);
-    const audience = names.length ? names.join(', ') : 'all students';
+    const sendIt = push && !!u.active && !u.publish_at;
+    const audience = 'all students';
     return (
       <>
         <form className="max-w-[760px] space-y-4" onSubmit={async (e) => {
@@ -457,33 +549,35 @@ function UpdatesTab({ departments }: { departments: R[] }) {
           if (!sendIt) return save(false);
           // Show how many devices will receive it before anything is sent.
           setSaving(true); setMsg('');
-          const q = (u.departments ?? []).join(',');
-          const c = await call('GET', 'push' + (q ? `?departments=${encodeURIComponent(q)}` : ''));
+          const qs = new URLSearchParams({ faculties: (u.audience_faculties ?? []).join(','), departments: (u.audience_departments ?? []).join(',') }).toString();
+          const c = await call('GET', 'push?' + qs);
           setSaving(false);
           if (!c.ok) return setMsg(c.j.error || 'Could not check how many devices will receive this.');
           setConfirmCount(c.j.count ?? 0); setConfirmOpen(true);
         }}>
           <h2 className="text-xl font-semibold">{u.id ? 'Edit update' : 'New update'}</h2>
+          <DraftTools key={u.id || "new"} storageKey={"atlas-draft-update-" + (u.id || "new")} value={u} restore={setU} />
           <Field id="u-t" label="Title"><Input id="u-t" value={u.title} onChange={(e) => set('title', e.target.value)} /></Field>
           <Field id="u-b" label="Message"><Textarea id="u-b" rows={4} value={u.body} onChange={(e) => set('body', e.target.value)} /></Field>
+          <Field id="u-schedule" label="Schedule publication (your local time, optional)"><Input id="u-schedule" type="datetime-local" value={u.publish_at ? new Date(new Date(u.publish_at).getTime() - new Date(u.publish_at).getTimezoneOffset() * 60000).toISOString().slice(0,16) : ''} onChange={(e) => { setU({ ...u, publish_at: e.target.value ? new Date(e.target.value).toISOString() : null, active: e.target.value ? false : u.active }); setPush(false); }} /><p className="text-xs text-muted-foreground">Scheduled updates publish without an urgent push alert. Clear this to publish manually.</p></Field>
           <Field id="u-s" label="Official source URL (optional)"><Input id="u-s" type="url" value={u.source_url ?? ''} onChange={(e) => set('source_url', e.target.value)} /></Field>
-          <DepartmentSelect id="u-dept" departments={departments} value={u.departments ?? []} onChange={(v) => set('departments', v)} />
+          <GuidePicker id="u-rec" guides={guideRows} value={u.recommended_guides ?? []} onChange={(v) => set('recommended_guides', v)} />
           <div className="flex items-center gap-2">
-            <Checkbox id="u-a" checked={!!u.active} onCheckedChange={(v) => set('active', v === true)} />
+            <Checkbox id="u-a" disabled={!!u.publish_at} checked={!!u.active && !u.publish_at} onCheckedChange={(v) => set('active', v === true)} />
             <Label htmlFor="u-a">Show on Updates page</Label>
           </div>
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <Checkbox id="u-p" checked={sendIt} disabled={!pushOn || !u.active} onCheckedChange={(v) => setPush(v === true)} aria-describedby="u-p-hint" />
+              <Checkbox id="u-p" checked={sendIt} disabled={!pushOn || !u.active || !!u.publish_at} onCheckedChange={(v) => setPush(v === true)} aria-describedby="u-p-hint" />
               <Label htmlFor="u-p">Send as push notification</Label>
             </div>
             <p id="u-p-hint" className="text-xs text-muted-foreground">
               {!pushOn ? 'Push notifications are not set up yet. See SETUP.md.'
                 : !u.active ? 'Turn on "Show on Updates page" to send a notification.'
-                : 'Off by default. You will see how many devices will receive it before anything is sent. Students who have not chosen a department only receive notices for everyone.'}
+                : 'Off by default. You will see how many devices will receive it before anything is sent. Notices go to students who enabled this notification topic.'}
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={saving}>{sendIt ? 'Save and send…' : 'Save update'}</Button>
             <Button type="button" variant="secondary" disabled={saving} onClick={() => { setU(null); setPush(false); setMsg(''); }}>Cancel</Button>
           </div>
@@ -508,23 +602,27 @@ function UpdatesTab({ departments }: { departments: R[] }) {
       </>
     );
   }
+  const audienceOf = (r: R) => audienceText(r, faculties, departments).replace('Everyone', 'everyone all students');
+  const shownRows = rows.filter((r) => has(q, r.title, r.body, audienceOf(r), r.active ? 'showing' : 'hidden'));
   return (
     <div>
-      <Button onClick={() => { setMsg(''); setPush(false); setU({ title: '', body: '', source_url: '', active: true, departments: [] }); }}>New update</Button>
+      <Button onClick={() => { setMsg(''); setPush(false); setU({ title: '', body: '', source_url: '', active: true, audience_faculties: [], audience_departments: [], recommended_guides: [] }); }}>New update</Button>
       <p role="status" className="mt-2 min-h-5 text-sm text-muted-foreground">{msg}</p>
+      <div className="mt-2"><SearchBar id="s-updates" label="Search updates" hint="Title, message or audience" value={q} onChange={setQ} shown={shownRows.length} /></div>
       {rows.length ? (
         <ul className="mt-2 space-y-3">
-          {rows.map((r) => (
+          {!shownRows.length && <p className="text-muted-foreground">No updates match your search.</p>}
+          {shownRows.map((r) => (
             <Row key={r.id}>
               <div>
                 <p className="font-medium">{r.title}</p>
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                   {fmt(r.created_at.slice(0, 10))} <NeutralBadge>{r.active ? 'Showing' : 'Hidden'}</NeutralBadge>
-                  {r.departments?.length > 0 && <NeutralBadge>{r.departments.length} {r.departments.length === 1 ? 'department' : 'departments'}</NeutralBadge>}
+                  {r.recommended_guides?.length > 0 && <NeutralBadge>{r.recommended_guides.length} recommended {r.recommended_guides.length === 1 ? 'guide' : 'guides'}</NeutralBadge>}
                 </div>
               </div>
-              <div className="flex gap-2">
-                <Button size="sm" variant="secondary" onClick={() => { setMsg(''); setPush(false); setU({ ...r, departments: r.departments ?? [] }); }}>Edit</Button>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="secondary" onClick={() => { setMsg(''); setPush(false); setU({ ...r, audience_faculties: r.audience_faculties ?? [], audience_departments: r.audience_departments ?? [], recommended_guides: r.recommended_guides ?? [] }); }}>Edit</Button>
                 <Confirm title={`Delete "${r.title}"?`} onConfirm={async () => { await call('DELETE', 'data/announcements?key=' + r.id); load(); }}>
                   <Button size="sm" variant="ghost">Delete</Button>
                 </Confirm>
@@ -537,114 +635,23 @@ function UpdatesTab({ departments }: { departments: R[] }) {
   );
 }
 
-function DepartmentsTab({ rows, reload }: { rows: R[]; reload: () => void }) {
-  const [d, setD] = useState<R | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState('');
-  // Set when a department is still used by guides or updates and the editor must confirm a forced delete.
-  const [force, setForce] = useState<{ id: string; name: string; guides: number; updates: number; becomePublic: number } | null>(null);
-  const faculties = Array.from(new Set(rows.map((r) => r.faculty as string)));
-
-  if (d) {
-    return (
-      <form className="max-w-[760px] space-y-4" onSubmit={async (e) => {
-        e.preventDefault();
-        const name = d.name.trim();
-        const id = d.isNew ? slugify(name).slice(0, 60) : d.id;
-        if (!name) return setMsg('Department name is required.');
-        if (!id) return setMsg('Use letters or numbers in the name.');
-        if (d.isNew && rows.some((x) => x.id === id)) return setMsg('A department with this name already exists.');
-        setSaving(true);
-        const r = await call('POST', 'data/departments', { id, name, faculty: d.faculty.trim() });
-        setSaving(false);
-        if (!r.ok) return setMsg(r.j.error || 'Save failed.');
-        setD(null); setMsg('Department saved.'); reload();
-      }}>
-        <h2 className="text-xl font-semibold">{d.isNew ? 'New department' : 'Edit department'}</h2>
-        <Field id="d-n" label="Department name"><Input id="d-n" value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} /></Field>
-        <Field id="d-f" label="Faculty">
-          <Input id="d-f" list="d-faculties" value={d.faculty} onChange={(e) => setD({ ...d, faculty: e.target.value })} />
-          <datalist id="d-faculties">{faculties.filter(Boolean).map((f) => <option key={f} value={f} />)}</datalist>
-        </Field>
-        <div className="flex gap-2">
-          <Button type="submit" disabled={saving}>Save department</Button>
-          <Button type="button" variant="secondary" disabled={saving} onClick={() => { setD(null); setMsg(''); }}>Cancel</Button>
-        </div>
-        <p role="status" className="min-h-5 text-sm text-muted-foreground">{msg}</p>
-      </form>
-    );
-  }
-  return (
-    <div>
-      <p className="max-w-2xl text-sm text-muted-foreground">Students can pick their department to see guides and updates meant for them first. If guides or updates still use a department you will be asked to confirm before it is deleted and removed from them.</p>
-      <AlertDialog open={!!force} onOpenChange={(o) => { if (!o) setForce(null); }}>
-        <AlertDialogContent role="alertdialog" id="dept-force-dialog">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete &ldquo;{force?.name}&rdquo; anyway?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {force && [force.guides && `${force.guides} ${force.guides === 1 ? 'guide' : 'guides'}`, force.updates && `${force.updates} ${force.updates === 1 ? 'update' : 'updates'}`].filter(Boolean).join(' and ')} use this department. It will be removed from {force && force.guides + force.updates === 1 ? 'it' : 'them'}.
-              {force && force.becomePublic > 0 && <> {force.becomePublic} {force.becomePublic === 1 ? 'item has' : 'items have'} no other department, so {force.becomePublic === 1 ? 'it' : 'they'} will show to all students.</>} This can&apos;t be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction className="bg-expired-text text-primary-foreground hover:bg-expired-text/85" onClick={async () => {
-              if (!force) return;
-              const x = await call('DELETE', 'data/departments?force=1&key=' + encodeURIComponent(force.id));
-              setForce(null);
-              setMsg(x.ok ? 'Department deleted and removed from the guides and updates that used it.' : x.j.error || 'Delete failed.');
-              reload();
-            }}>Delete anyway</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-      <Button className="mt-4" onClick={() => { setMsg(''); setD({ name: '', faculty: '', isNew: true }); }}><Plus className="mr-1.5 size-4" /> New department</Button>
-      <p role="status" className="mt-2 min-h-5 text-sm text-muted-foreground">{msg}</p>
-      {rows.length ? (
-        <div className="mt-2 space-y-6">
-          {faculties.map((f) => (
-            <section key={f || 'none'} aria-label={f || 'No faculty'}>
-              <h3 className="mb-2 text-sm font-medium text-muted-foreground">{f || 'No faculty'}</h3>
-              <ul className="space-y-3">
-                {rows.filter((r) => r.faculty === f).map((r) => (
-                  <Row key={r.id}>
-                    <div>
-                      <p className="font-medium">{r.name}</p>
-                      <p className="text-xs font-mono text-muted-foreground/80">{r.id}</p>
-                    </div>
-                    <div className="flex gap-2">
-                      <Button size="sm" variant="secondary" onClick={() => { setMsg(''); setD({ ...r, isNew: false }); }}>Edit</Button>
-                      <Confirm title={`Delete "${r.name}"?`} onConfirm={async () => {
-                        const x = await call('DELETE', 'data/departments?key=' + encodeURIComponent(r.id));
-                        if (x.status === 409 && x.j.inUse) { setForce({ id: r.id, name: r.name, ...x.j.inUse }); return; }
-                        setMsg(x.ok ? 'Department deleted.' : x.j.error || 'Delete failed.'); reload();
-                      }}>
-                        <Button size="sm" variant="ghost">Delete</Button>
-                      </Confirm>
-                    </div>
-                  </Row>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
-      ) : <p className="mt-2 text-muted-foreground">No departments yet.</p>}
-    </div>
-  );
-}
+const selectCls = 'flex h-9 min-w-40 max-w-full rounded-md border border-input bg-card px-3 text-base shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring md:text-sm';
+type Blocked = { kind: 'faculty' | 'department'; id: string; name: string; error: string };
 
 const ACTION: Record<string, string> = { create: 'Created', update: 'Updated', delete: 'Deleted', verify: 'Verified', approve: 'Approved or hid', import: 'Imported', upload: 'Uploaded' };
 
-function HistoryTab() {
+function HistoryTab({ q, setQ }: SearchProps) {
   const [rows, setRows] = useState<R[] | null>(null);
   const [who, setWho] = useState('');
   const load = useCallback(async () => { const r = await call('GET', 'data/audit_log'); setRows(r.j.rows ?? []); }, []);
   useEffect(() => { load(); }, [load]);
   if (!rows) return <p className="text-muted-foreground">Loading…</p>;
   const people = Array.from(new Set(rows.map((r) => r.actor as string))).sort();
-  const shown = who ? rows.filter((r) => r.actor === who) : rows;
+  // The text search and the person filter work together: a row must pass both.
+  const shown = rows.filter((r) => (!who || r.actor === who) && has(q, r.actor, ACTION[r.action] ?? r.action, r.action, r.table_name, r.target, r.summary));
   return (
     <div>
+      <SearchBar id="s-history" label="Search history" hint="Person, action or item" value={q} onChange={setQ} shown={shown.length} />
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1.5">
           <Label htmlFor="h-who">Person</Label>
@@ -670,57 +677,83 @@ function HistoryTab() {
             </li>
           ))}
         </ul>
-      ) : <p className="mt-4 text-muted-foreground">{rows.length ? 'No changes by this person yet.' : 'No changes recorded yet. If you expected some, re-run supabase.sql.'}</p>}
+      ) : <p className="mt-4 text-muted-foreground">{!rows.length ? 'No changes recorded yet. If you expected some, re-run supabase.sql.' : q.trim() || who ? 'No changes match your search and filter.' : 'No changes recorded yet.'}</p>}
     </div>
   );
 }
 
-const KIND: Record<string, string> = { outdated: 'Outdated', incorrect: 'Incorrect', broken_link: 'Link not working', other: 'Other' };
+const KIND: Record<string, string> = {
+  outdated: 'Outdated', incorrect: 'Incorrect', broken_link: 'Link not working', other: 'Other',
+  ...Object.fromEntries(FEEDBACK_TYPES.map((t) => [t.id, t.label])),
+};
+const kindLabel = (r: R) => (r.type === 'general' ? (FEEDBACK_TYPES.find((t) => t.id === r.kind)?.label ?? r.kind) : (KIND[r.kind] ?? r.kind));
 
-function ReportsTab() {
+function ReportsTab({ q, setQ }: SearchProps) {
   const [rows, setRows] = useState<R[]>([]);
   const load = useCallback(async () => { const r = await call('GET', 'data/reports'); setRows((r.j.rows ?? []).sort((a: R, b: R) => Number(a.resolved) - Number(b.resolved))); }, []);
   useEffect(() => { load(); }, [load]);
-  if (!rows.length) return <p className="text-muted-foreground">No reports yet.</p>;
+  const shown = rows.filter((r) => has(q, r.type === 'general' ? 'general feedback' : r.guide_slug, r.page, r.note, kindLabel(r), r.kind, r.resolved ? 'resolved' : 'open'));
   return (
+    <div>
+      <SearchBar id="s-reports" label="Search reports" hint="Guide, note or type" value={q} onChange={setQ} shown={shown.length} />
+      {!rows.length ? <p className="text-muted-foreground">No reports yet.</p> : !shown.length ? <p className="text-muted-foreground">No reports match your search.</p> : (
     <ul className="space-y-3">
-      {rows.map((r) => (
+      {shown.map((r) => (
         <li key={r.id} className="rounded-xl border border-border bg-card p-4">
           <div className="flex flex-wrap items-center gap-2">
-            <NeutralBadge>{r.resolved ? 'Resolved' : 'Open'}</NeutralBadge><NeutralBadge>{KIND[r.kind] ?? r.kind}</NeutralBadge>
-            <a href={`/guides/${r.guide_slug}`} target="_blank" rel="noreferrer" className="text-sm text-link underline underline-offset-4">{r.guide_slug}</a>
+            <NeutralBadge>{r.resolved ? 'Resolved' : 'Open'}</NeutralBadge><NeutralBadge>{kindLabel(r)}</NeutralBadge>
+            {r.type === 'general'
+              ? <><NeutralBadge>General feedback</NeutralBadge>{r.page && <span className="text-sm text-muted-foreground">Page: {r.page}</span>}</>
+              : <a href={`/guides/${r.guide_slug}`} target="_blank" rel="noreferrer" className="text-sm text-link underline underline-offset-4">{r.guide_slug}</a>}
           </div>
           <p className="mt-2 text-xs text-muted-foreground">{new Date(r.created_at).toLocaleString('en-GB', { timeZone: 'UTC' })}</p>
           {r.note && <p className="mt-2 whitespace-pre-wrap">{r.note}</p>}
-          <div className="mt-3 flex gap-2">
+          <div className="mt-3 flex flex-wrap gap-2">
             <Button size="sm" variant={r.resolved ? 'secondary' : 'default'} onClick={async () => { await call('PATCH', 'data/reports', { id: r.id, resolved: !r.resolved }); load(); }}>{r.resolved ? 'Reopen' : 'Mark resolved'}</Button>
             <Confirm title="Delete this report?" onConfirm={async () => { await call('DELETE', 'data/reports?key=' + r.id); load(); }}><Button size="sm" variant="ghost">Delete</Button></Confirm>
           </div>
         </li>
       ))}
     </ul>
+      )}
+    </div>
   );
 }
 
-function SearchesTab({ onCreateGuide }: { onCreateGuide: (term: string) => void }) {
+function SearchesTab({ onCreateGuide, q, setQ }: { onCreateGuide: (term: string) => void } & SearchProps) {
   const [rows, setRows] = useState<R[]>([]);
+  const [error, setError] = useState('');
   const load = useCallback(async () => { const r = await call('GET', 'data/search_misses'); setRows(r.j.rows ?? []); }, []);
   useEffect(() => { load(); }, [load]);
   const agg = Object.values(rows.reduce((m: Record<string, { q: string; n: number }>, r) => { (m[r.q] ??= { q: r.q, n: 0 }).n++; return m; }, {})).sort((a, b) => b.n - a.n);
-  if (!agg.length) return <p className="text-muted-foreground">No missed searches yet. Searches that find no guide will appear here.</p>;
+  const shown = agg.filter((a) => has(q, a.q));
+  if (!agg.length) return <div><SearchBar id="s-searches" label="Search missed searches" hint="What students typed" value={q} onChange={setQ} shown={0} /><p className="text-muted-foreground">No missed searches yet. Searches that find no guide will appear here.</p></div>;
   return (
     <div>
+      <SearchBar id="s-searches" label="Search missed searches" hint="What students typed" value={q} onChange={setQ} shown={shown.length} />
       <p className="text-sm text-muted-foreground">What students searched for and did not find. You can click &ldquo;Create guide&rdquo; to draft a new guide immediately.</p>
+      {error && <p role="alert" className="mt-3 text-sm text-expired-text">{error}</p>}
+      {!shown.length && <p className="mt-4 text-muted-foreground">No missed searches match your search.</p>}
       <ul className="mt-4 space-y-2">
-        {agg.map((a) => (
+        {shown.map((a) => (
           <li key={a.q} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3">
             <div className="flex items-center gap-2">
               <span className="font-medium">{a.q}</span>
               <NeutralBadge>{a.n} search{a.n === 1 ? '' : 'es'}</NeutralBadge>
             </div>
-            <Button size="sm" variant="secondary" onClick={() => onCreateGuide(a.q)}>
-              <Plus className="mr-1.5 size-3.5" /> Create guide
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="secondary" onClick={() => onCreateGuide(a.q)}>
+                <Plus className="mr-1.5 size-3.5" /> Create guide
+              </Button>
+              <Confirm title={`Delete all missed searches for "${a.q}"?`} onConfirm={async () => {
+                setError('');
+                try {
+                  const r = await call('DELETE', 'data/search_misses?term=' + encodeURIComponent(a.q));
+                  if (!r.ok) { setError(r.j.error || 'Could not delete this search. Try again.'); return; }
+                  await load();
+                } catch { setError('Could not delete this search. Try again.'); }
+              }}><Button size="sm" variant="ghost" aria-label={`Delete search: ${a.q}`}>Delete</Button></Confirm>
+            </div>
           </li>
         ))}
       </ul>

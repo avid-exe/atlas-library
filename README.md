@@ -47,3 +47,5 @@ Green **Verified**: last verified within 90 days. Yellow **Needs review**: never
 
 ## Features
 Guide "At a glance", troubleshooting, related guides, valid-until (Closed status), tap-to-call links, WhatsApp share, "Report outdated information", Admin: Needs attention, Reports, Searches. Forgiving search (typos, related words). Weekly link checker (`scripts/check-links.mjs`). See SETUP.md.
+
+Also: recommended guides on updates (up to 3), a Notifications page with topic choices and help for blocked browsers, a general Feedback page, an About page, a header More menu, and a search box on every admin tab. Re-run `supabase.sql` once after pulling these changes. Run `npm test` for the unit tests.

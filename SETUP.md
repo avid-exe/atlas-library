@@ -1,4 +1,4 @@
-﻿# Atlas Library: setup guide (all free)
+ï»¿# Atlas Library: setup guide (all free)
 
 Do these in order. Dashboard button names can change slightly, but the steps stay the same.
 
@@ -101,8 +101,12 @@ Add a button or link in your Atlas app to your Vercel link (or a custom domain, 
 | Problem | Fix |
 |---|---|
 | Admin says "not set up" | `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `IP_SALT` or `ADMIN_USERS` (or `ADMIN_PASSWORD`) is missing. Add it and redeploy |
-| History, Departments or push fail | Re-run `supabase.sql`. It creates the `audit_log`, `departments` and `push_subscriptions` tables |
+| History or push fail | Re-run `supabase.sql`. It creates the `audit_log` and `push_subscriptions` tables |
 | Push checkbox is disabled in Admin | The VAPID variables are not set. See "Push notifications" below |
+| Feedback or recommended guides fail to save | Re-run `supabase.sql`. The new columns `recommended_guides`, `topics`, `type` and `page` are missing |
+| Student says "notifications are blocked" | Show them the steps on `/notifications`. Only the student can allow notifications again in their browser or phone settings |
+| Notification opens Updates instead of a guide | Only an update with exactly one recommended guide, still published, opens that guide |
+| Old notification behaviour after a deploy | The service worker updates on the next visit. Close and reopen the app, or clear site data |
 | Admin sign-in loops on a LAN address | The admin cookie is `Secure` in production, so it needs HTTPS or `localhost` |
 | "Comments are not set up yet" | Supabase variables missing, or the SQL was not run |
 | Image upload fails | Run `supabase.sql` again and check the `guide-images` bucket exists. Images must be PNG, JPG, WebP or GIF under 3 MB |
@@ -122,20 +126,29 @@ Add a button or link in your Atlas app to your Vercel link (or a custom domain, 
 
 ---
 
-## Editors, departments and history
+## Editors and history
 1. **Editors:** each person in `ADMIN_USERS` signs in with their own username and password. The name appears as "Signed in as ..." in Admin.
 2. **Verified by:** when an editor changes a guide's last verified date, the guide records who verified it. Students and editors see "Last verified by <name>".
-3. **Departments:** add them in Admin > Departments. Guides and updates can be limited to chosen departments. Leave the choice empty to show an item to everyone. A department cannot be deleted while guides or updates still use it.
-4. **Student choice:** students pick their department on the Guides page. It is stored only in their browser (`localStorage`), never on the server.
 5. **History:** Admin > History lists the last 200 changes (who, what, when, in UTC) and can be filtered by person. It cannot be edited or cleared from Admin.
 
 ## Push notifications (optional)
 1. Generate keys: `npx web-push generate-vapid-keys`
 2. Set `NEXT_PUBLIC_VAPID_PUBLIC_KEY` (the public key), `VAPID_PRIVATE_KEY` (the private key, keep it secret) and `VAPID_SUBJECT` (e.g. `mailto:you@example.com`) in `.env.local` and Vercel, then redeploy.
 3. Re-run `supabase.sql` so the `push_subscriptions` table exists.
-4. Students turn notifications on from the Updates page. Push and the service worker need HTTPS (or `localhost`).
+4. Students turn notifications on from the **Notifications** page (`/notifications`, also reachable from the header More menu and the footer). Push and the service worker need HTTPS (or `localhost`).
 5. Editors tick **Send as push notification** when saving an update. A confirmation shows how many devices will be notified for the chosen audience.
-6. Subscriptions store only the device endpoint, its keys and chosen departments. No names or emails are saved.
+6. Subscriptions store only the device endpoint, its keys, chosen topics. No names or emails are saved.
+7. Topics are **Urgent notices** and **New guides**. Updates sent as push use the Urgent topic. The New guides choice is saved, but nothing sends alerts for new guides yet.
+8. If a student has blocked notifications, the page shows steps for Chrome, Safari on iPhone and Android instead of a link, because a page cannot open browser settings.
+
+## Recommended guides, feedback and new pages
+1. **Re-run `supabase.sql` once** (safe to repeat). The new block adds `announcements.recommended_guides`, `push_subscriptions.topics`, and `reports.type` and `reports.page`, and makes `reports.guide_slug` optional.
+2. In Admin > Updates, pick up to 3 recommended guides. They show as cards on `/updates` and under Recent updates on the home page. A guide that is later unpublished or deleted disappears from the card without any message.
+3. A push update with exactly one recommended published guide opens that guide when tapped. With none, two or three guides it opens `/updates`.
+4. `/feedback` sends general feedback to Admin > Reports (labelled General feedback). It rejects links, phone numbers and email addresses, and is limited to 400 characters.
+5. `/about` and `/notifications` are new. The header More menu, the home quick links and the footer link to them.
+6. Every Admin tab has a search box that filters as you type and keeps its text when you switch tabs. In History it works together with the person filter.
+7. **Redeploy** so the new service worker (`atlas-v2`) reaches students' devices.
 
 ## Install as an app (PWA)
 The site ships a manifest, icons, a service worker and `/offline` and `/install` pages. To regenerate the icons run `npm run icons`.
@@ -147,3 +160,15 @@ Optional scripts that run the site against an in-memory fake Supabase.
 3. Build and start (use a separate folder if `npm run dev` is running, so `.next` is not overwritten): `npm run build` then `$env:NODE_ENV='production'; npx next start -p 3111`. To build into `.next-test`, set `NEXT_DIST_DIR` and add `distDir: process.env.NEXT_DIST_DIR || '.next'` to `next.config.mjs` for the test run.
 4. In another terminal start `node .tmp-test/fake-supabase.mjs`. Restart it before each full run for an empty database.
 5. Run `node .tmp-test/smoke.mjs`, `node .tmp-test/ui1.mjs` and `node .tmp-test/ui3.mjs`.
+
+
+### Replies and removal of faculty/department targeting
+Deploy the updated app and run the current `supabase.sql` in Supabase SQL Editor. It adds comment replies and admin labels, and removes the retired faculty/department tables and targeting columns (including their old data). Guides, updates, comments and notification subscriptions are preserved. Notification delivery now follows topic preferences only.
+
+### Guide writing suggestions and live content
+Scheduled publishing: run the latest `supabase.sql`, set `CRON_SECRET` to a long random value on your host, and configure a scheduler to GET `https://YOUR-SITE/api/cron/publish` every minute with the header `Authorization: Bearer YOUR_SECRET`. Until that scheduler is configured, scheduled items stay unpublished. Times are entered in the editor's local timezone and stored in UTC. Scheduled updates do not send urgent push alerts. First-time published guides notify devices subscribed to New guides. Existing published guides are marked during migration so they do not trigger a backlog of alerts. Alert attempts are claimed once to avoid duplicates; failed delivery does not automatically retry.
+
+The guide and update editors save recovery drafts in this browser. Restore or discard the saved copy when reopening an editor. Saving successfully removes the recovery copy. Preview is a draft content view with an optional phone-width layout; the surrounding public page navigation is not shown.
+- In the guide editor, write the steps and click **Suggest with Groq**. This uses the existing `GROQ_API_KEY` and optional `GROQ_MODEL` used by moderation. Review the preview, then apply either field and save normally. Suggestions do not verify the guide or change its status.
+- **Last source check** records when an editor checked the official source. A manually selected status takes priority over that date. **Checked today** updates only the date; use **Automatic** to let dates control the status again.
+- Open public guide, home, update and source pages check for saved admin changes every five seconds and refresh their content without a full-page reload. Hidden/offline tabs pause their checks. The `audit_log` table from `supabase.sql` is required. This is polling, so changes appear within a few seconds plus network time, rather than guaranteed instantaneous delivery.

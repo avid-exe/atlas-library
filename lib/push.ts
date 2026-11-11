@@ -14,18 +14,12 @@ function init() {
   ready = true;
 }
 
-export { isPushEndpoint, parseSubscription } from './push-validate';
+import { filterFor, type Topic } from './push-validate';
+export { isPushEndpoint, parseSubscription, cleanTopics, filterFor, TOPICS } from './push-validate';
+export type { Topic } from './push-validate';
 
-// Filter for "subscribers who chose any of these departments". No departments means everyone.
-function filterFor(depts: string[]): string {
-  if (!depts.length) return '';
-  const has = (d: string) => `departments.cs.${JSON.stringify([d])}`;
-  if (depts.length === 1) return `&departments=cs.${encodeURIComponent(JSON.stringify(depts))}`;
-  return `&or=${encodeURIComponent(`(${depts.map(has).join(',')})`)}`;
-}
-
-export async function countSubscribers(depts: string[]): Promise<number> {
-  const r = await sb(`push_subscriptions?select=id&limit=1${filterFor(depts)}`, { headers: { Prefer: 'count=exact' } });
+export async function countSubscribers(faculties: string[], depts: string[], topic: Topic = 'urgent'): Promise<number> {
+  const r = await sb(`push_subscriptions?select=id&limit=1${filterFor(faculties, depts, topic)}`, { headers: { Prefer: 'count=exact' } });
   if (!r.ok) return 0;
   const m = /\/(\d+)$/.exec(r.headers.get('content-range') ?? '');
   return m ? Number(m[1]) : 0;
@@ -34,18 +28,20 @@ export async function countSubscribers(depts: string[]): Promise<number> {
 export type SendResult = { targeted: number; sent: number; failed: number; pruned: number; skipped: number };
 type Row = { id: string; endpoint: string; p256dh: string; auth: string };
 
-export async function sendPush(payload: { title: string; body: string }, depts: string[]): Promise<SendResult> {
+// `url` is a path on this site that opens when the notification is tapped. Only same-site paths are accepted.
+export async function sendPush(payload: { title: string; body: string; url?: string | null }, faculties: string[], depts: string[], topic: Topic = 'urgent'): Promise<SendResult> {
   init();
   const rows: Row[] = [];
   for (let offset = 0; offset < 20_000; offset += 1000) {
-    const r = await sb(`push_subscriptions?select=id,endpoint,p256dh,auth&order=created_at&limit=1000&offset=${offset}${filterFor(depts)}`);
+    const r = await sb(`push_subscriptions?select=id,endpoint,p256dh,auth&order=created_at&limit=1000&offset=${offset}${filterFor(faculties, depts, topic)}`);
     if (!r.ok) break;
     const page: Row[] = await r.json();
     rows.push(...page);
     if (page.length < 1000) break;
   }
 
-  const message = JSON.stringify({ title: payload.title.slice(0, 80), body: payload.body.slice(0, 140), tag: 'atlas-update' });
+  const url = payload.url && /^\/guides\/[a-z0-9-]{1,100}$/.test(payload.url) ? payload.url : '/updates';
+  const message = JSON.stringify({ title: payload.title.slice(0, 80), body: payload.body.slice(0, 140), tag: 'atlas-update', url });
   const dead: string[] = [];
   let sent = 0, failed = 0, skipped = 0;
   const started = Date.now();

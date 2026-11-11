@@ -1,9 +1,12 @@
+import { alertNewGuide } from '@/lib/guide-alert';
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { adminRead, adminWrite, type AuditEntry } from '@/lib/admin-route';
-import { DEPT_RE, cleanDepartmentIds, departmentUsage, withoutDepartment } from '@/lib/department';
 import { sb } from '@/lib/db';
+import { cleanGuideSlugs } from '@/lib/recommend';
+import { cleanStatus } from '@/lib/status';
 
 type R = Record<string, any>;
+export const maxDuration = 60;
 type P = { table: string };
 type Method = 'post' | 'patch' | 'delete';
 
@@ -12,12 +15,11 @@ const T: Record<string, { order: string; key: string; fields: string[]; can: Met
   comments: { order: 'created_at.desc', key: 'id', fields: ['approved'], can: ['patch', 'delete'], cols: 'id,guide_slug', noun: 'comment', label: (r) => `on ${r.guide_slug}` },
   guides: {
     order: 'updated_at.desc', key: 'slug', can: ['post', 'delete'], cols: 'slug,title', noun: 'guide', label: (r) => `"${r.title}"`,
-    fields: ['slug', 'title', 'category', 'summary', 'steps', 'mistakes', 'images', 'source_title', 'source_owner', 'source_url', 'last_verified', 'published', 'key_facts', 'troubleshooting', 'related', 'valid_until', 'departments'],
+    fields: ['slug', 'title', 'category', 'summary', 'steps', 'mistakes', 'images', 'source_title', 'source_owner', 'source_url', 'last_verified', 'published', 'publish_at', 'key_facts', 'troubleshooting', 'related', 'valid_until', 'status_override'],
   },
-  reports: { order: 'created_at.desc', key: 'id', fields: ['resolved'], can: ['patch', 'delete'], cols: 'id,guide_slug', noun: 'report', label: (r) => `on ${r.guide_slug}` },
+  reports: { order: 'created_at.desc', key: 'id', fields: ['resolved'], can: ['patch', 'delete'], cols: 'id,guide_slug,type', noun: 'report', label: (r) => (r.type === 'general' ? '(general feedback)' : `on ${r.guide_slug}`) },
   search_misses: { order: 'created_at.desc', key: 'id', fields: [], can: ['delete'], cols: 'id', noun: 'missed search', label: () => '' },
-  announcements: { order: 'created_at.desc', key: 'id', fields: ['id', 'title', 'body', 'source_url', 'active', 'departments'], can: ['post', 'delete'], cols: 'id,title', noun: 'update', label: (r) => `"${r.title}"` },
-  departments: { order: 'faculty.asc,name.asc', key: 'id', fields: ['id', 'name', 'faculty'], can: ['post', 'delete'], cols: 'id,name', noun: 'department', label: (r) => `"${r.name}"` },
+  announcements: { order: 'created_at.desc', key: 'id', fields: ['id', 'title', 'body', 'source_url', 'active', 'publish_at', 'recommended_guides'], can: ['post', 'delete'], cols: 'id,title', noun: 'update', label: (r) => `"${r.title}"` },
   audit_log: { order: 'created_at.desc', key: 'id', fields: [], can: [], limit: 200, cols: 'id', noun: 'entry', label: () => '' },
 };
 
@@ -33,29 +35,21 @@ function invalidateTableCache(table: string) {
   try {
     if (table === 'guides') revalidateTag('guides');
     else if (table === 'announcements') revalidateTag('updates');
-    else if (table === 'departments') revalidateTag('departments');
     else return;
     revalidatePath('/', 'layout');
   } catch {}
 }
 
-function cleanBody(table: string, body: R): R {
-  if ('departments' in body && table !== 'departments') body.departments = cleanDepartmentIds(body.departments);
-  if (table === 'departments') {
-    body.id = String(body.id ?? '').trim();
-    body.name = String(body.name ?? '').trim().slice(0, 120);
-    body.faculty = String(body.faculty ?? '').trim().slice(0, 120);
-  }
+async function cleanBody(table: string, body: R): Promise<R> {
+  if ('recommended_guides' in body) body.recommended_guides = cleanGuideSlugs(body.recommended_guides);
+  // A status set by hand must be one of the four known statuses. Anything else means "automatic".
+  if ('status_override' in body) body.status_override = cleanStatus(body.status_override);
   return body;
 }
 
-function validate(table: string, body: R): string | null {
+async function validate(table: string, body: R): Promise<string | null> {
   if (table === 'guides' && (!String(body.slug ?? '').trim() || !String(body.title ?? '').trim())) return 'Title and slug are required.';
   if (table === 'announcements' && (!String(body.title ?? '').trim() || !String(body.body ?? '').trim())) return 'Title and message are required.';
-  if (table === 'departments') {
-    if (!DEPT_RE.test(body.id)) return 'Department id must be lowercase letters, numbers and hyphens.';
-    if (!body.name) return 'Department name is required.';
-  }
   return null;
 }
 
@@ -73,8 +67,16 @@ export const POST = adminWrite<P>(async ({ req, actor, params }) => {
   if (!cfg.can.includes('post')) return no('Use PATCH.', 400);
   const raw = await req.json().catch(() => null);
   if (!raw || typeof raw !== 'object') return no('Invalid data.', 400);
-  const body = cleanBody(table, pick(raw, cfg.fields));
-  const problem = validate(table, body);
+  const body = await cleanBody(table, pick(raw, cfg.fields));
+  if ('publish_at' in body) {
+    if (body.publish_at) {
+      const when = new Date(body.publish_at);
+      if (!Number.isFinite(when.getTime()) || when.getTime() <= Date.now()) return no('Choose a future publishing time.', 400);
+      body.publish_at = when.toISOString();
+      body[table === 'guides' ? 'published' : 'active'] = false;
+    } else body.publish_at = null;
+  }
+  const problem = await validate(table, body);
   if (problem) return no(problem, 400);
 
   // Look up the current row so the history can say what really changed.
@@ -119,7 +121,12 @@ export const POST = adminWrite<P>(async ({ req, actor, params }) => {
   if (table === 'guides' && verifyChanged && verifyDate) {
     entries.push({ action: 'verify', table, target, summary: `Marked ${label} as verified on ${verifyDate}` });
   }
-  return { response: Response.json({ ok: true, row }), audit: entries };
+  let notificationWarning = '';
+  if (table === 'guides' && row.published && !existing?.published) {
+    try { const sent = await alertNewGuide(row as { slug: string; title: string; summary: string }); if (sent && (sent.failed || sent.skipped)) notificationWarning = 'Some new-guide alerts could not be delivered.'; }
+    catch { notificationWarning = 'Guide saved, but its new-guide alert failed.'; }
+  }
+  return { response: Response.json({ ok: true, row, notificationWarning }), audit: entries };
 });
 
 export const PATCH = adminWrite<P>(async ({ req, params }) => {
@@ -149,33 +156,20 @@ export const DELETE = adminWrite<P>(async ({ req, params }) => {
   const cfg = T[table];
   if (!cfg) return no('Not available.', 503);
   if (!cfg.can.includes('delete')) return no('Not allowed.', 400);
+  const term = new URL(req.url).searchParams.get('term');
+  if (table === 'search_misses' && term !== null) {
+    if (!term.trim()) return no('Missing search term.', 400);
+    const r = await sb(`search_misses?q=eq.${enc(term)}&select=id`, { method: 'DELETE', headers: { Prefer: 'return=representation' } });
+    if (!r.ok) return no('Delete failed.', 400);
+    const rows = (await r.json()) as R[];
+    return {
+      response: Response.json({ ok: true }),
+      audit: { action: 'delete', table, target: term, summary: `Deleted ${rows.length} missed search${rows.length === 1 ? '' : 'es'} for "${term}"` },
+    };
+  }
   const key = new URL(req.url).searchParams.get('key') ?? '';
   if (!key) return no('Missing key.', 400);
   const all = key === '*' && table === 'search_misses';
-
-  // A department that guides or updates still point at is only deleted when the editor confirms with force=1.
-  // Deleting it then removes it from those items. Items that only had this department become visible to everyone.
-  let detached = '';
-  if (table === 'departments') {
-    const filter = `departments=cs.${enc(JSON.stringify([key]))}`;
-    const [g, a] = await Promise.all([sb(`guides?${filter}&select=slug,departments`), sb(`announcements?${filter}&select=id,departments`)]);
-    const guides = g.ok ? ((await g.json()) as R[]) : [];
-    const updates = a.ok ? ((await a.json()) as R[]) : [];
-    const { guides: ng, updates: na, becomePublic, inUse, parts } = departmentUsage(key, guides, updates);
-    if (inUse) {
-      if (new URL(req.url).searchParams.get('force') !== '1') {
-        return { response: Response.json({ error: `This department is still used by ${parts}.`, inUse: { guides: ng, updates: na, becomePublic } }, { status: 409 }), audit: null };
-      }
-      const strip = (x: R) => withoutDepartment(x, key);
-      const results = await Promise.all([
-        ...guides.map((x) => sb(`guides?slug=eq.${enc(x.slug)}`, { method: 'PATCH', body: JSON.stringify({ departments: strip(x) }) })),
-        ...updates.map((x) => sb(`announcements?id=eq.${enc(String(x.id))}`, { method: 'PATCH', body: JSON.stringify({ departments: strip(x) }) })),
-      ]);
-      if (results.some((r) => !r.ok)) return no('Could not remove the department from every guide and update. Nothing was deleted.', 400);
-      try { revalidateTag('guides'); revalidateTag('updates'); } catch {}
-      detached = ` and removed it from ${parts}${becomePublic ? ` (${becomePublic} now show${becomePublic === 1 ? 's' : ''} to everyone)` : ''}`;
-    }
-  }
 
   const filter = all ? 'not.is.null' : `eq.${enc(key)}`;
   const r = await sb(`${table}?${cfg.key}=${filter}&select=${cfg.cols}`, { method: 'DELETE', headers: { Prefer: 'return=representation' } });
@@ -186,6 +180,6 @@ export const DELETE = adminWrite<P>(async ({ req, params }) => {
 
   const entry: AuditEntry = all
     ? { action: 'delete', table, target: '*', summary: `Cleared ${rows.length} missed search${rows.length === 1 ? '' : 'es'}` }
-    : { action: 'delete', table, target: key, summary: `Deleted ${cfg.noun} ${cfg.label(rows[0])}${detached}`.trim() };
+    : { action: 'delete', table, target: key, summary: `Deleted ${cfg.noun} ${cfg.label(rows[0])}`.trim() };
   return { response: Response.json({ ok: true }), audit: entry };
 });

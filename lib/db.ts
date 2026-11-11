@@ -1,4 +1,5 @@
 import { guides as seed, type Guide } from './data';
+import { cleanStatus } from './status';
 
 const SB = process.env.SUPABASE_URL;
 const KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -20,13 +21,15 @@ type Row = {
   slug: string; title: string; category: string; summary: string; steps: string[]; mistakes: string[]; images: Guide['images'];
   source_title: string; source_owner: string; source_url: string; last_verified: string | null;
   key_facts: Guide['keyFacts']; troubleshooting: Guide['troubleshooting']; related: string[]; valid_until: string | null;
-  departments: string[] | null;
+  audience_faculties: string[] | null; audience_departments: string[] | null; status_override: string | null;
 };
 
 const toGuide = (r: Row): Guide => ({
   slug: r.slug, title: r.title, category: r.category, summary: r.summary,
   steps: r.steps ?? [], mistakes: r.mistakes ?? [], images: r.images ?? [],
-  keyFacts: r.key_facts ?? [], troubleshooting: r.troubleshooting ?? [], related: r.related ?? [], validUntil: r.valid_until, departments: r.departments ?? [],
+  keyFacts: r.key_facts ?? [], troubleshooting: r.troubleshooting ?? [], related: r.related ?? [], validUntil: r.valid_until,
+  audience_faculties: [], audience_departments: [],
+  statusOverride: cleanStatus(r.status_override),
   source: { title: r.source_title, owner: r.source_owner, url: r.source_url, lastVerified: r.last_verified },
 });
 
@@ -47,7 +50,7 @@ export async function getGuides(): Promise<Guide[]> {
   return seed;
 }
 
-export type Update = { id: string; title: string; body: string; source_url: string | null; created_at: string; departments: string[] };
+export type Update = { id: string; title: string; body: string; source_url: string | null; created_at: string; audience_faculties: string[]; audience_departments: string[]; recommended_guides: string[] };
 export async function getUpdates(): Promise<Update[]> {
   if (!dbOn) return [];
   try {
@@ -56,22 +59,11 @@ export async function getUpdates(): Promise<Update[]> {
       next: { revalidate: 300, tags: ['updates'] },
     });
     const rows: Update[] = r.ok ? await r.json() : [];
-    return rows.map((u) => ({ ...u, departments: u.departments ?? [] }));
+    return rows.map((u) => ({ ...u, audience_faculties: [], audience_departments: [], recommended_guides: u.recommended_guides ?? [] }));
   } catch {
     return [];
   }
 }
 
-export type Department = { id: string; name: string; faculty: string };
-export async function getDepartments(): Promise<Department[]> {
-  if (!dbOn) return [];
-  try {
-    const r = await fetch(`${SB}/rest/v1/departments?select=id,name,faculty&order=faculty,name`, {
-      headers: { ...sbHeaders(), 'Content-Type': 'application/json' },
-      next: { revalidate: 300, tags: ['departments'] },
-    });
-    return r.ok ? await r.json() : [];
-  } catch {
-    return [];
-  }
-}
+export type Faculty = { id: string; name: string };
+export type Department = { id: string; name: string; faculty_id: string };

@@ -10,7 +10,10 @@ export type Guide = {
   troubleshooting?: { q: string; a: string }[];
   related?: string[]; // slugs of related guides
   validUntil?: string | null; // after this date the guide shows as Closed
-  departments?: string[]; // department ids this guide is for. Empty or missing means all students
+  statusOverride?: 'verified' | 'review' | 'expired' | 'closed' | null; // set by an editor; empty means the status is automatic
+  // Who the guide is for. Both lists empty or missing means all students.
+  audience_faculties?: string[];
+  audience_departments?: string[];
   source: { title: string; owner: string; url: string; lastVerified: string | null };
 };
 

@@ -1,10 +1,10 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { fmt } from '@/lib/status';
 
-type C = { id: string; body: string; created_at: string };
+type C = { id: string; body: string; created_at: string; parent_id: string | null; is_admin: boolean };
 
 export default function Comments({ slug }: { slug: string }) {
   const [list, setList] = useState<C[]>([]);
@@ -13,11 +13,25 @@ export default function Comments({ slug }: { slug: string }) {
   const [note, setNote] = useState<{ text: string; error?: boolean } | null>(null);
   const [off, setOff] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [replyTo, setReplyTo] = useState<C | null>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    fetch('/api/comments?slug=' + encodeURIComponent(slug))
-      .then(async (r) => (r.status === 503 ? setOff(true) : setList(await r.json())))
-      .catch(() => {});
+    let stopped = false, loading = false;
+    const controller = new AbortController();
+    async function refresh() {
+      if (loading || document.visibilityState !== 'visible' || !navigator.onLine) return;
+      loading = true;
+      try {
+        const r = await fetch('/api/comments?slug=' + encodeURIComponent(slug), { cache: 'no-store', signal: controller.signal });
+        if (r.ok && !stopped) { setList(await r.json()); setOff(false); }
+      } catch {} finally { loading = false; }
+    }
+    void refresh();
+    const timer = setInterval(refresh, 5000);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('online', refresh);
+    return () => { stopped = true; controller.abort(); clearInterval(timer); document.removeEventListener('visibilitychange', refresh); window.removeEventListener('online', refresh); };
   }, [slug]);
 
   async function submit(e: React.FormEvent) {
@@ -25,27 +39,42 @@ export default function Comments({ slug }: { slug: string }) {
     if (!text.trim()) return setNote({ text: 'Write a comment first.', error: true });
     setBusy(true);
     setNote(null);
+    try {
     const r = await fetch('/api/comments', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ slug, body: text, website: trap }),
+      body: JSON.stringify({ slug, body: text, website: trap, parent_id: replyTo?.id }),
     });
     const j = await r.json().catch(() => ({}));
-    setBusy(false);
     if (!r.ok) return setNote({ text: j.error || 'Something went wrong.', error: true });
 
     if (!j.pending) {
-      setList((l) => [{ id: String(Date.now()), body: text.trim(), created_at: new Date().toISOString() }, ...l]);
+      const refreshed = await fetch('/api/comments?slug=' + encodeURIComponent(slug));
+      if (refreshed.ok) setList(await refreshed.json());
     }
     setText('');
+    setReplyTo(null);
     setNote({
       text: j.pending
-        ? 'Thank you! Your tip has been submitted for review.'
-        : 'Thank you! Your tip has been posted anonymously.',
+        ? 'Thank you! Your comment has been submitted for review.'
+        : 'Thank you! Your comment has been posted anonymously.',
     });
+    } catch { setNote({ text: 'Could not post your comment. Please try again.', error: true }); }
+    finally { setBusy(false); }
   }
 
-  if (off) return <p className="mt-12 text-sm text-muted-foreground">Comments are not set up yet.</p>;
+  const children = new Map<string, C[]>();
+  for (const c of list) if (c.parent_id) children.set(c.parent_id, [...(children.get(c.parent_id) ?? []), c]);
+  const thread = (c: C, nested = false): React.ReactNode => (
+    <li key={c.id} className={nested ? 'border-t border-border pt-3' : 'rounded-xl border border-border bg-card p-4'}>
+      <p className="text-xs text-muted-foreground"><span className={c.is_admin ? 'font-semibold text-foreground' : ''}>{c.is_admin ? 'Admin' : 'Anonymous student'}</span> · {fmt(c.created_at.slice(0, 10))}</p>
+      <p className="mt-1 whitespace-pre-wrap break-words text-sm">{c.body}</p>
+      <Button type="button" size="sm" variant="ghost" className="mt-1" disabled={busy} onClick={() => { setReplyTo(c); setNote(null); composer.current?.focus(); }}>Reply</Button>
+      {children.has(c.id) && <ul className={`mt-2 space-y-3 ${nested ? '' : 'border-l border-border pl-3 sm:pl-5'}`}>{children.get(c.id)!.map((r) => thread(r, true))}</ul>}
+    </li>
+  );
+
+  if (off) return <p className="mt-12 text-sm text-muted-foreground">Comments are currently unavailable. Please try again later.</p>;
 
   return (
     <section className="mt-12" aria-labelledby="comments">
@@ -54,9 +83,12 @@ export default function Comments({ slug }: { slug: string }) {
         Comments are anonymous and community-provided. They are screened automatically before appearing.
       </p>
       <form onSubmit={submit} className="mt-4 space-y-3">
+        {replyTo && <div className="rounded-lg border border-border bg-muted p-3 text-sm"><div className="flex items-center justify-between gap-2"><span>Replying to {replyTo.is_admin ? 'Admin' : 'a student'}</span><Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setReplyTo(null)}>Cancel reply</Button></div><p className="line-clamp-2 break-words text-muted-foreground">{replyTo.body}</p></div>}
         <label htmlFor="comment" className="sr-only">Your comment</label>
         <Textarea
           id="comment"
+          ref={composer}
+          disabled={busy}
           rows={3}
           maxLength={600}
           value={text}
@@ -77,7 +109,7 @@ export default function Comments({ slug }: { slug: string }) {
           className="absolute -left-[9999px]"
         />
         <Button type="submit" disabled={busy || !text.trim()}>
-          {busy ? 'Posting…' : 'Post anonymously'}
+          {busy ? 'Posting…' : replyTo ? 'Reply anonymously' : 'Post anonymously'}
         </Button>
         {note && (
           <p
@@ -91,12 +123,7 @@ export default function Comments({ slug }: { slug: string }) {
       </form>
       {list.length ? (
         <ul className="mt-6 space-y-3">
-          {list.map((c) => (
-            <li key={c.id} className="rounded-xl border border-border bg-card p-4">
-              <p className="text-xs text-muted-foreground">Anonymous student · {fmt(c.created_at.slice(0, 10))}</p>
-              <p className="mt-1 whitespace-pre-wrap text-sm">{c.body}</p>
-            </li>
-          ))}
+          {list.filter((c) => !c.parent_id).reverse().map((c) => thread(c))}
         </ul>
       ) : (
         <p className="mt-4 text-sm text-muted-foreground">No student tips posted yet. Be the first to share one!</p>

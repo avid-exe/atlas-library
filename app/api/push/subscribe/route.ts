@@ -1,15 +1,13 @@
 import { dbOn, sb } from '@/lib/db';
-import { cleanDepartmentIds } from '@/lib/department';
 import { ipHash } from '@/lib/guard';
-import { isPushEndpoint, parseSubscription, pushConfigured } from '@/lib/push';
+import { cleanTopics, isPushEndpoint, parseSubscription, pushConfigured } from '@/lib/push';
 import { hit } from '@/lib/rate';
 
 export const runtime = 'nodejs';
 const bad = (error: string, status = 400) => Response.json({ error }, { status });
 const enc = encodeURIComponent;
 
-// A device subscribes (or updates its department). We store the push endpoint and keys, an optional department id
-// and a hashed IP for rate limiting. No names, emails or phone numbers.
+// Store the push endpoint, keys, topics and a hashed IP for rate limiting.
 export async function POST(req: Request) {
   if (!dbOn || !pushConfigured) return bad('Notifications are not set up.', 503);
   const h = ipHash(req);
@@ -18,13 +16,6 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
   const sub = parseSubscription(body.subscription);
   if (!sub) return bad('Invalid subscription.');
-
-  // One department at most; ignore an id that no longer exists.
-  let departments = cleanDepartmentIds(body.departments).slice(0, 1);
-  if (departments.length) {
-    const d = await sb(`departments?id=eq.${enc(departments[0])}&select=id`);
-    if (!d.ok || !(await d.json()).length) departments = [];
-  }
 
   const found = await sb(`push_subscriptions?endpoint=eq.${enc(sub.endpoint)}&select=id`);
   const isNew = !found.ok || !(await found.json()).length;
@@ -36,7 +27,7 @@ export async function POST(req: Request) {
 
   const r = await sb('push_subscriptions?on_conflict=endpoint', {
     method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-    body: JSON.stringify({ endpoint: sub.endpoint, p256dh: sub.p256dh, auth: sub.auth, departments, ip_hash: h }),
+    body: JSON.stringify({ endpoint: sub.endpoint, p256dh: sub.p256dh, auth: sub.auth, topics: cleanTopics(body.topics), ip_hash: h }),
   });
   return r.ok ? Response.json({ ok: true }) : bad('Could not save your subscription. Try again.', 500);
 }

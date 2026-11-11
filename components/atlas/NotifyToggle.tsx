@@ -3,33 +3,16 @@ import Link from 'next/link';
 import { Bell } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
-import { useDepartment } from '@/lib/use-department';
-
-// Only the PUBLIC key is used here. The private key never leaves the server.
-const KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? '';
-const SW_ON = process.env.NODE_ENV === 'production'; // the service worker is only registered in production
+import { useChoice } from '@/lib/use-audience';
+import { SW_ON, VAPID_KEY as KEY, isIos, isStandalone, readTopics, saveSubscription, subscribeDevice } from '@/lib/push-client';
+import { BlockedHelp } from './NotifyPanel';
 
 type State = 'checking' | 'unsupported' | 'ios-install' | 'dev' | 'denied' | 'off' | 'on' | 'busy';
 
-const isIos = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-
-function keyBytes(b64url: string) {
-  const raw = atob((b64url + '='.repeat((4 - (b64url.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
-  const out = new Uint8Array(new ArrayBuffer(raw.length));
-  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
-  return out;
-}
-
-async function send(sub: PushSubscription, dept: string) {
-  return fetch('/api/push/subscribe', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ subscription: sub.toJSON(), departments: dept ? [dept] : [] }),
-  });
-}
-
+// Topic choices are made on /notifications and kept in localStorage. This switch re-sends the same choices, so
+// turning it on or changing faculty or department never resets them.
 export function NotifyToggle() {
-  const dept = useDepartment();
+  const choice = useChoice();
   const [state, setState] = useState<State>('checking');
   const [msg, setMsg] = useState('');
 
@@ -46,24 +29,20 @@ export function NotifyToggle() {
     current().then((sub) => setState(sub && Notification.permission === 'granted' ? 'on' : 'off')).catch(() => setState('off'));
   }, [current]);
 
-  // Keep the stored department in step with the student's choice, so targeted notices reach the right people.
+  // Keep the stored faculty and department in step with the student's choice, so targeted notices reach the right people.
   useEffect(() => {
     if (state !== 'on') return;
-    current().then((sub) => sub && send(sub, dept)).catch(() => {});
-  }, [state, dept, current]);
+    current().then((sub) => sub && saveSubscription(sub, readTopics(), choice)).catch(() => {});
+  }, [state, choice, current]);
 
   if (!KEY) return null;
 
   async function turnOn() {
     setMsg(''); setState('busy');
     try {
-      const perm = await Notification.requestPermission(); // only ever asked after the student presses the switch
-      if (perm !== 'granted') { setState(perm === 'denied' ? 'denied' : 'off'); return; }
-      const reg = await navigator.serviceWorker.ready;
-      const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(KEY) }));
-      const r = await send(sub, dept);
-      if (!r.ok) { await sub.unsubscribe().catch(() => {}); throw new Error('save'); }
-      setState('on');
+      // only ever asked after the student presses the switch
+      const result = await subscribeDevice(readTopics(), choice);
+      setState(result === 'granted' ? 'on' : result === 'denied' ? 'denied' : 'off');
     } catch {
       setState('off');
       setMsg('Could not turn on notifications. Please try again.');
@@ -92,7 +71,7 @@ export function NotifyToggle() {
     busy: 'Working…',
     on: 'Notifications are on for this device.',
     off: '',
-    denied: 'Notifications are blocked for this site. Allow them in your browser settings, then come back and turn this on.',
+    denied: '',
     unsupported: 'This browser does not support notifications.',
     dev: 'Notifications work in the deployed app only.',
     'ios-install': 'On iPhone, notifications only work after you add Atlas to your home screen (iOS 16.4 or later). Tap Share, then Add to Home Screen, and open Atlas from there.',
@@ -107,7 +86,7 @@ export function NotifyToggle() {
             <h2 id="notify-title" className="font-semibold">Notify me about urgent notices</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               We send a short alert only for urgent notices from the university. We do not collect your name, email or phone number.
-              If you chose a department, it is shared so we can send you notices for it. Turn this off at any time.
+              If you chose a faculty or department, it is shared so we can send you notices for it. Turn this off at any time.
             </p>
           </div>
         </div>
@@ -125,7 +104,9 @@ export function NotifyToggle() {
       <p role="status" className="mt-3 min-h-5 text-sm text-muted-foreground">
         {msg || note[state]}
         {state === 'ios-install' && <> <Link href="/install" className="text-link underline underline-offset-4 hover:no-underline">How to install</Link>.</>}
+        {state !== 'denied' && state !== 'checking' && <> <Link href="/notifications" className="text-link underline underline-offset-4 hover:no-underline">More notification settings</Link>.</>}
       </p>
+      {state === 'denied' && <BlockedHelp />}
     </section>
   );
 }

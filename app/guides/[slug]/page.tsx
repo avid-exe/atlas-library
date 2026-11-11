@@ -41,7 +41,7 @@ export default async function GuideDetail({ params }: { params: Promise<{ slug: 
   if (!guide) notFound();
 
   const s = guide.source;
-  const status = statusOf(s.lastVerified, guide.validUntil);
+  const status = statusOf(s.lastVerified, guide.validUntil, guide.statusOverride);
   const related = (guide.related ?? [])
     .map((r) => all.find((g) => g.slug === r))
     .filter((g) => g && g.slug !== guide.slug);
@@ -75,14 +75,14 @@ export default async function GuideDetail({ params }: { params: Promise<{ slug: 
       </div>
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
-        <LiveStatusBadge status={status} lastVerified={s.lastVerified} validUntil={guide.validUntil} />
+        <LiveStatusBadge status={status} lastVerified={s.lastVerified} validUntil={guide.validUntil} override={guide.statusOverride} />
         <span className="text-sm text-muted-foreground">{guide.category}</span>
       </div>
 
       <h1 className="mt-3 text-3xl font-semibold tracking-tight">{guide.title}</h1>
       <p className="mt-3 text-lg text-muted-foreground">{guide.summary}</p>
 
-      <GuideStatusBanner status={status} lastVerified={s.lastVerified} validUntil={guide.validUntil} />
+      <GuideStatusBanner status={status} lastVerified={s.lastVerified} validUntil={guide.validUntil} override={guide.statusOverride} />
 
       {!!guide.keyFacts?.length && (
         <section aria-label="At a glance" className="mt-6 rounded-xl border border-border bg-card p-5">
@@ -165,13 +165,13 @@ export default async function GuideDetail({ params }: { params: Promise<{ slug: 
             <dd className="font-medium">{s.owner}</dd>
           </div>
           <div>
-            <dt className="text-muted-foreground">Last verified</dt>
-            <dd className="font-medium">{fmt(s.lastVerified)}</dd>
+            <dt className="text-muted-foreground">Last source check</dt>
+            <dd className="font-medium">{s.lastVerified ? fmt(s.lastVerified) : 'No source check recorded'}</dd>
           </div>
           <div>
             <dt className="text-muted-foreground">Status</dt>
             <dd>
-              <LiveStatusBadge status={status} lastVerified={s.lastVerified} validUntil={guide.validUntil} />
+              <LiveStatusBadge status={status} lastVerified={s.lastVerified} validUntil={guide.validUntil} override={guide.statusOverride} />
             </dd>
           </div>
           {guide.validUntil && (

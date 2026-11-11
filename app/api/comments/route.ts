@@ -1,45 +1,52 @@
 import { createHash } from 'crypto';
 import { getGuides } from '@/lib/db';
 import { moderate } from '@/lib/moderate';
+import { visibleComments } from '@/lib/comments';
 
 const URL_ = process.env.SUPABASE_URL;
 const KEY = process.env.SUPABASE_SERVICE_KEY;
 const hdr = () => ({ apikey: KEY!, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' });
 const off = () => Response.json({ error: 'not_configured' }, { status: 503 });
 const bad = (error: string, status = 400) => Response.json({ error }, { status });
-
+const LIMIT = Number(process.env.COMMENT_LIMIT) || 10;
+const WINDOW_MIN = Number(process.env.COMMENT_WINDOW_MINUTES) || 10;
 export async function GET(req: Request) {
   if (!URL_ || !KEY) return off();
   const slug = new URL(req.url).searchParams.get('slug') ?? '';
   const r = await fetch(
-    `${URL_}/rest/v1/comments?guide_slug=eq.${encodeURIComponent(slug)}&approved=eq.true&select=id,body,created_at&order=created_at.desc&limit=50`,
+    `${URL_}/rest/v1/comments?guide_slug=eq.${encodeURIComponent(slug)}&approved=eq.true&select=id,body,created_at,parent_id,is_admin&order=created_at.asc&limit=1000`,
     { headers: hdr(), cache: 'no-store' },
   );
-  return Response.json(r.ok ? await r.json() : []);
+  if (!r.ok) return bad('Could not load comments. Please try again.', 503);
+  const rows = await r.json() as { id: string; parent_id: string | null }[];
+  return Response.json(visibleComments(rows));
 }
 
 export async function POST(req: Request) {
   if (!URL_ || !KEY) return off();
-  const { slug, body, website } = await req.json().catch(() => ({}));
+  const { slug, body, website, parent_id } = await req.json().catch(() => ({}));
   if (website) return Response.json({ ok: true }); // honeypot: bots fill this, people never see it
   if (!(await getGuides()).some((g) => g.slug === slug)) return bad('Unknown guide.');
   const text = String(body ?? '').trim();
   if (text.length < 3 || text.length > 600) return bad('Write between 3 and 600 characters.');
   if (/https?:\/\/|www\./i.test(text)) return bad('Links are not allowed in comments.');
+  if (parent_id != null) {
+    if (typeof parent_id !== 'string' || !/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(parent_id)) return bad('Invalid reply target.');
+    const parent = await fetch(`${URL_}/rest/v1/comments?id=eq.${parent_id}&guide_slug=eq.${encodeURIComponent(slug)}&approved=eq.true&select=id`, { headers: hdr(), cache: 'no-store' });
+    if (!parent.ok || !(await parent.json()).length) return bad('This comment is no longer available for replies.');
+  }
 
   const ip = (req.headers.get('x-forwarded-for') ?? 'unknown').split(',')[0].trim();
   const ip_hash = createHash('sha256').update(ip + (process.env.IP_SALT ?? '')).digest('hex');
-  const since = encodeURIComponent(new Date(Date.now() - 10 * 60_000).toISOString());
-  const recent = await fetch(`${URL_}/rest/v1/comments?ip_hash=eq.${ip_hash}&created_at=gte.${since}&select=id`, { headers: hdr(), cache: 'no-store' });
-  if (recent.ok && (await recent.json()).length >= 3) return bad('Too many comments. Please wait a few minutes.', 429);
-
+  const since = encodeURIComponent(new Date(Date.now() - WINDOW_MIN * 60_000).toISOString());  const recent = await fetch(`${URL_}/rest/v1/comments?ip_hash=eq.${ip_hash}&created_at=gte.${since}&select=id`, { headers: hdr(), cache: 'no-store' });
+  if (recent.ok && (await recent.json()).length >= LIMIT) return bad(`Too many comments. Please wait ${WINDOW_MIN} minutes and try again.`, 429);
   const m = await moderate(text);
   if (m.verdict === 'reject') return bad("This comment can't be posted. Remove personal details, accusations or links and try again.");
   const auto = m.verdict === 'approve' && process.env.AI_AUTO_APPROVE !== 'false';
   const r = await fetch(`${URL_}/rest/v1/comments`, {
     method: 'POST',
     headers: { ...hdr(), Prefer: 'return=minimal' },
-    body: JSON.stringify({ guide_slug: slug, body: text, approved: auto, ip_hash, ai_verdict: m.verdict, ai_reason: m.reason }),
+    body: JSON.stringify({ guide_slug: slug, body: text, parent_id: parent_id ?? null, is_admin: false, approved: auto, ip_hash, ai_verdict: m.verdict, ai_reason: m.reason }),
   });
   if (!r.ok) return bad('Could not save your comment. Try again.', 500);
   return Response.json({ ok: true, pending: !auto });

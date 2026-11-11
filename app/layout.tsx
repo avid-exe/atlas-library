@@ -1,6 +1,7 @@
 import './globals.css';
 import type { Metadata, Viewport } from 'next';
 import { OfflineBanner } from '@/components/atlas/OfflineBanner';
+import { PushPrompt } from '@/components/atlas/PushPrompt';
 import { PwaRegister } from '@/components/atlas/PwaRegister';
 
 export const metadata: Metadata = {
@@ -28,6 +29,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         {children}
         <OfflineBanner />
+        <PushPrompt />
         <PwaRegister />
       </body>
     </html>

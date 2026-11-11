@@ -1,4 +1,5 @@
 -- Run once in Supabase: SQL Editor > New query > Run. Safe to run again.
+-- This version retires faculty/department targeting. The cleanup at the end removes its old data.
 create table if not exists comments (
   id uuid primary key default gen_random_uuid(),
   guide_slug text not null,
@@ -8,6 +9,10 @@ create table if not exists comments (
   created_at timestamptz not null default now()
 );
 create index if not exists comments_slug_idx on comments (guide_slug, approved, created_at desc);
+-- Replies stay with their original conversation; deleting a comment deletes its replies.
+alter table comments add column if not exists parent_id uuid references comments(id) on delete cascade;
+alter table comments add column if not exists is_admin boolean not null default false;
+create index if not exists comments_parent_idx on comments (parent_id);
 
 create table if not exists guides (
   slug text primary key,
@@ -73,7 +78,7 @@ create table if not exists search_misses (
 alter table reports enable row level security;
 alter table search_misses enable row level security;
 
--- Named editors, change history, departments, push notifications
+-- Named editors, change history, push notifications
 alter table guides add column if not exists verified_by text;
 
 create table if not exists audit_log (
@@ -88,23 +93,12 @@ create table if not exists audit_log (
 create index if not exists audit_log_created_idx on audit_log (created_at desc);
 create index if not exists audit_log_push_idx on audit_log (table_name, created_at desc);
 
-create table if not exists departments (
-  id text primary key,
-  name text not null,
-  faculty text not null default '',
-  created_at timestamptz not null default now()
-);
--- Department ids a guide or update is for. An empty array means "all students".
-alter table guides add column if not exists departments jsonb not null default '[]';
-alter table announcements add column if not exists departments jsonb not null default '[]';
-
 -- No names, emails or phone numbers. ip_hash is a salted hash used only to rate limit sign-ups.
 create table if not exists push_subscriptions (
   id uuid primary key default gen_random_uuid(),
   endpoint text not null unique,
   p256dh text not null,
   auth text not null,
-  departments jsonb not null default '[]',
   ip_hash text,
   created_at timestamptz not null default now()
 );
@@ -112,5 +106,49 @@ create index if not exists push_subscriptions_ip_idx on push_subscriptions (ip_h
 
 -- RLS on with no policies, like every other table: only the server (service key) can read or write.
 alter table audit_log enable row level security;
-alter table departments enable row level security;
 alter table push_subscriptions enable row level security;
+
+-- Part A: recommended guides on updates, notification topics, general feedback
+alter table announcements add column if not exists recommended_guides jsonb not null default '[]';
+-- Topics a device chose to be notified about. Existing devices keep getting urgent notices only.
+alter table push_subscriptions add column if not exists topics jsonb not null default '["urgent"]';
+-- General site feedback is stored in reports with type 'general' and no guide.
+alter table reports alter column guide_slug drop not null;
+alter table reports add column if not exists type text not null default 'guide' check (type in ('guide', 'general'));
+alter table reports add column if not exists page text;
+
+-- Optional status chosen by an editor. Empty means the status is worked out automatically from the dates.
+alter table guides add column if not exists status_override text;
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'guides_status_override_check') then
+    alter table guides add constraint guides_status_override_check check (status_override is null or status_override in ('verified', 'review', 'expired', 'closed'));
+  end if;
+end $$;
+
+-- Remove the retired faculty/department feature from existing installations too.
+-- Guides, announcements, comments and push subscriptions themselves are preserved.
+alter table guides drop column if exists departments;
+alter table guides drop column if exists audience_faculties;
+alter table guides drop column if exists audience_departments;
+alter table announcements drop column if exists departments;
+alter table announcements drop column if exists audience_faculties;
+alter table announcements drop column if exists audience_departments;
+alter table push_subscriptions drop column if exists departments;
+alter table push_subscriptions drop column if exists faculty_id;
+alter table push_subscriptions drop column if exists department_id;
+drop table if exists departments;
+drop table if exists faculties;
+
+-- Scheduled publishing and one-time new-guide alerts.
+alter table guides add column if not exists publish_at timestamptz;
+alter table announcements add column if not exists publish_at timestamptz;
+do $$
+begin
+  if not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'guides' and column_name = 'launch_alert_at') then
+    alter table guides add column launch_alert_at timestamptz;
+    update guides set launch_alert_at = now() where published = true;
+  end if;
+end $$;
+create index if not exists guides_schedule_idx on guides (publish_at) where published = false;
+create index if not exists announcements_schedule_idx on announcements (publish_at) where active = false;

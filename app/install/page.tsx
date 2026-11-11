@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { PageIntro, PageShell } from '@/components/atlas/Layout';
+import { NotifySettingsLink } from '@/components/atlas/NotifySettingsLink';
 
 export const metadata: Metadata = { title: 'Install the app — Atlas Library', description: 'Add Atlas Library to your phone or computer and read saved guides offline.' };
 
@@ -30,7 +30,8 @@ export default function InstallPage() {
         </section>
         <section className={card}>
           <h2 className="text-base font-semibold">Urgent notices</h2>
-          <p className="mt-2 text-muted-foreground">You can ask for a short alert when an urgent notice is posted. <Link href="/updates#notifications" className="text-link underline underline-offset-4 hover:no-underline">Go to notification settings</Link>.</p>
+          <p className="mt-2 text-muted-foreground">You can ask for a short alert when an urgent notice is posted.</p>
+          <p className="mt-2"><NotifySettingsLink /></p>
         </section>
       </div>
     </PageShell>

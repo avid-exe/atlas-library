@@ -14,6 +14,30 @@ export function isPushEndpoint(raw: unknown): raw is string {
     || h === 'push.apple.com' || h.endsWith('.push.apple.com');
 }
 
+// What a device can choose to be notified about. Updates sent as push use "urgent".
+export const TOPICS = ['urgent', 'guides'] as const;
+export type Topic = (typeof TOPICS)[number];
+
+// Older clients send no topics: they keep the original behaviour (urgent notices only).
+export function cleanTopics(v: unknown): Topic[] {
+  if (!Array.isArray(v)) return ['urgent'];
+  return TOPICS.filter((t) => v.includes(t));
+}
+
+// The database filter that picks which devices get a notice. An audience is two id lists, and both empty means
+// everyone. Otherwise a device is included when the faculty it chose is listed, or the department it chose is
+// listed. Devices that chose nothing only get notices for everyone. Devices that did not choose the topic are left out.
+// Ids are limited to a-z, 0-9 and hyphens before they reach this function, so they are safe inside the filter.
+export function filterFor(faculties: string[], depts: string[], topic: Topic = 'urgent'): string {
+  const topicFilter = `&topics=cs.${encodeURIComponent(JSON.stringify([topic]))}`;
+  const parts = [
+    faculties.length && `faculty_id.in.(${faculties.join(',')})`,
+    depts.length && `department_id.in.(${depts.join(',')})`,
+  ].filter(Boolean);
+  if (!parts.length) return topicFilter;
+  return `&or=${encodeURIComponent(`(${parts.join(',')})`)}${topicFilter}`;
+}
+
 export type Sub = { endpoint: string; p256dh: string; auth: string };
 const B64URL = /^[A-Za-z0-9_-]+$/;
 

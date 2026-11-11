@@ -43,7 +43,7 @@
 
 :root {
   --radius: 0.625rem;
-  --background: oklch(0.984 0.007 260.7);
+  --background: oklch(0.985 0.002 250);
   --foreground: oklch(0.246 0.004 128.6);
   --card: oklch(1.000 0.000 89.9);
   --card-foreground: oklch(0.246 0.004 128.6);
@@ -51,14 +51,14 @@
   --popover-foreground: oklch(0.246 0.004 128.6);
   --primary: oklch(0.265 0.008 128.8);
   --primary-foreground: oklch(1.000 0.000 89.9);
-  --secondary: oklch(0.945 0.007 106.5);
+  --secondary: oklch(0.955 0.003 250);
   --secondary-foreground: oklch(0.246 0.004 128.6);
-  --muted: oklch(0.945 0.007 106.5);
+  --muted: oklch(0.955 0.003 250);
   --muted-foreground: oklch(0.500 0.010 121.8);
-  --accent: oklch(0.945 0.007 106.5);
+  --accent: oklch(0.955 0.003 250);
   --accent-foreground: oklch(0.246 0.004 128.6);
-  --border: oklch(0.899 0.008 106.6);
-  --input: oklch(0.899 0.008 106.6);
+  --border: oklch(0.905 0.004 250);
+  --input: oklch(0.870 0.004 250);
   --ring: oklch(0.637 0.017 123.2);
   --link: oklch(0.314 0.008 128.7);
   --verified-bg: oklch(0.956 0.026 158.2);
@@ -75,7 +75,7 @@
 .dark {
   --background: oklch(0.178 0.000 89.9);
   --foreground: oklch(0.943 0.000 89.9);
-  --card: oklch(0.178 0.000 89.9);
+  --card: oklch(0.210 0.000 89.9);
   --card-foreground: oklch(0.943 0.000 89.9);
   --popover: oklch(0.178 0.000 89.9);
   --popover-foreground: oklch(0.943 0.000 89.9);
@@ -110,10 +110,40 @@
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
+    line-height: 1.6;
     -webkit-font-smoothing: antialiased;
   }
   :focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; }
+  main { overflow-wrap: anywhere; }
+  main :where(input, textarea, select) { min-width: 0; max-width: 100%; }
 }
+
+/* Decorative hero grid: theme-aware, responsive and never intercepts input. */
+.hero-grid {
+  position: relative;
+  isolation: isolate;
+}
+.hero-grid > div {
+  position: relative;
+  z-index: 1;
+}
+.hero-grid::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, var(--foreground) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--foreground) 1px, transparent 1px);
+  background-size: clamp(24px, 4vw, 48px) clamp(24px, 4vw, 48px);
+  background-position: center;
+  opacity: 0.11;
+  -webkit-mask-image: radial-gradient(ellipse 50% 50% at center, black 30%, rgb(0 0 0 / 65%) 55%, transparent 100%);
+  mask-image: radial-gradient(ellipse 50% 50% at center, black 30%, rgb(0 0 0 / 65%) 55%, transparent 100%);
+}
+.dark .hero-grid::before { opacity: 0.13; }
+@media print { .hero-grid::before { display: none; } }
 
 /* Logo mark: the SVG is used as a mask so it follows the text color in both themes. */
 @utility logo-mark {
@@ -122,10 +152,10 @@
   mask: url("/logo-mark.svg") center / contain no-repeat;
 }
 
-/* Card hover: a small lift only. No overlay, glow or shadow. */
+/* Subtle feedback for interactive cards. */
 @utility hover-lift {
-  transition: transform 200ms ease;
-  &:hover, &:focus-within { transform: translateY(-2px); }
+  transition: transform 200ms ease, border-color 200ms ease;
+  &:hover, &:focus-within { transform: translateY(-2px); border-color: var(--ring); }
 }
 
 @media (prefers-reduced-motion: reduce) {

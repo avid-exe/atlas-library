@@ -4,10 +4,10 @@ import { Search, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import type { Guide } from '@/lib/data';
-import { deptFirst, isForDepartment, visibleFor } from '@/lib/department';
+import { audienceFirst, matchLabel, matchOf, visibleFor } from '@/lib/audience';
 import { searchGuides } from '@/lib/search';
 import type { St } from '@/lib/status';
-import { useDepartment } from '@/lib/use-department';
+import { useChoice } from '@/lib/use-audience';
 import { Chip } from './Chip';
 import { GuideCard } from './GuideCard';
 
@@ -15,14 +15,14 @@ export function GuidesBrowser({ guides, statuses, initialQ, initialCat }: { guid
   const [q, setQ] = useState(initialQ);
   const [cat, setCat] = useState<string | null>(initialCat || null);
   const sent = useRef(new Set<string>());
-  const dept = useDepartment();
-  // With a department chosen: guides for everyone plus that department's. Otherwise everything.
-  const visible = guides.filter((g) => visibleFor(g, dept));
+  const choice = useChoice();
+  // With a faculty or department chosen: guides for everyone plus that faculty's and department's. Otherwise everything.
+  const visible = guides.filter((g) => visibleFor(g, choice));
   const categories = Array.from(new Set(visible.map((g) => g.category)));
   const activeCat = cat && categories.includes(cat) ? cat : null;
   const term = q.trim();
   const base = visible.filter((g) => !activeCat || g.category === activeCat);
-  const list = term ? searchGuides(base, term) : deptFirst(base, dept);
+  const list = term ? searchGuides(base, term) : audienceFirst(base, choice);
 
   // Sync state to URL search parameters for shareable and bookmarkable links
   useEffect(() => {
@@ -56,7 +56,7 @@ export function GuidesBrowser({ guides, statuses, initialQ, initialCat }: { guid
 
   return (
     <>
-      <div className="relative max-w-md">
+      <div className="relative max-w-sm">
         <label htmlFor="guide-search" className="sr-only">Search guides</label>
         <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-muted-foreground">
           <Search className="size-4" />
@@ -66,7 +66,7 @@ export function GuidesBrowser({ guides, statuses, initialQ, initialCat }: { guid
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search guides (e.g., hostel, clearance, fee)..."
-          className="h-11 pl-9 pr-8 bg-card"
+          className="h-9 pl-9 pr-8 bg-card"
         />
         {q && (
           <button
@@ -101,7 +101,7 @@ export function GuidesBrowser({ guides, statuses, initialQ, initialCat }: { guid
       {list.length ? (
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {list.map((g) => (
-            <GuideCard key={g.slug} guide={g} status={statuses[g.slug]} forYourDept={isForDepartment(g, dept)} />
+            <GuideCard key={g.slug} guide={g} status={statuses[g.slug]} label={matchLabel(matchOf(g, choice))} />
           ))}
         </div>
       ) : (

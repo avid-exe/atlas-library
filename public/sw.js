@@ -2,14 +2,14 @@
 //  - Page navigations: network first, saved copy as fallback (so visited pages open offline).
 //  - Static assets: stale-while-revalidate.
 //  - Never cached: /api/* and /admin.
-//  - Push notifications for urgent notices; tapping one opens /updates.
+//  - Push notifications for urgent notices; tapping one opens /updates, or the recommended guide when an update has exactly one.
 // Bump VERSION whenever this file's caching rules change. Old caches are deleted on activate.
-const VERSION = 'atlas-v1';
+const VERSION = 'atlas-v2';
 const PAGES = `${VERSION}-pages`;
 const ASSETS = `${VERSION}-assets`;
 const IMAGES = `${VERSION}-images`;
 const LIMITS = { [PAGES]: 40, [ASSETS]: 80, [IMAGES]: 50 };
-const WARM = ['/', '/guides', '/updates', '/sources'];
+const WARM = ['/', '/guides', '/updates', '/sources', '/notifications', '/about', '/feedback'];
 const OFFLINE = '/offline';
 const SLOW_MS = 6000; // with a saved copy available, give up on a slow network after this long
 
@@ -135,8 +135,10 @@ self.addEventListener('push', (event) => {
   const title = typeof data.title === 'string' && data.title ? data.title : 'Atlas Library';
   const body = typeof data.body === 'string' && data.body ? data.body : 'There is a new notice for students.';
   // Browsers require every push to show a notification, so this always shows one.
+  // Only a same-site guide path is accepted. Anything else opens /updates.
+  const url = typeof data.url === 'string' && /^\/guides\/[a-z0-9-]{1,100}$/.test(data.url) ? data.url : '/updates';
   event.waitUntil(self.registration.showNotification(title, {
-    body, tag: 'atlas-update', renotify: true,
+    body, tag: 'atlas-update', renotify: true, data: { url },
     icon: '/icons/icon-192.png', badge: '/icons/badge-96.png',
   }));
 });
@@ -144,7 +146,9 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   event.waitUntil((async () => {
-    const target = new URL('/updates', self.location.origin).href;
+    const d = event.notification.data;
+    const path = d && typeof d.url === 'string' && /^\/(updates|guides\/[a-z0-9-]{1,100})$/.test(d.url) ? d.url : '/updates';
+    const target = new URL(path, self.location.origin).href;
     const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const same = open.find((c) => c.url === target);
     if (same) return same.focus();
