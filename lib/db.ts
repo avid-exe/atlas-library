@@ -43,7 +43,7 @@ export async function getGuides(): Promise<Guide[]> {
       });
       if (r.ok) {
         const rows: Row[] = await r.json();
-        if (rows.length) return rows.map(toGuide);
+        return rows.map(toGuide);
       }
     } catch {}
   }

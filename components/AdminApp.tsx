@@ -204,6 +204,20 @@ export default function AdminApp() {
   );
 }
 
+function VisibilityButton({ table, id, visible, reload }: { table: 'guides' | 'announcements'; id: string; visible: boolean; reload: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  return <div className="space-y-1"><Button size="sm" variant="secondary" disabled={busy} onClick={async () => {
+    setBusy(true); setError('');
+    try {
+      const r = await call('PATCH', 'data/' + table, { id, [table === 'guides' ? 'published' : 'active']: !visible });
+      if (!r.ok) { setError(r.j.error || 'Could not change visibility.'); return; }
+      reload();
+    } catch { setError('Could not change visibility. Try again.'); }
+    finally { setBusy(false); }
+  }}>{busy ? 'Saving…' : visible ? 'Hide' : 'Show'}</Button>{error && <p role="alert" className="max-w-60 text-xs text-destructive">{error}</p>}</div>;
+}
+
 function CommentsTab({ comments, reload, q, setQ }: { comments: R[]; reload: () => void } & SearchProps) {
   const [replyId, setReplyId] = useState<string | null>(null);
   const [reply, setReply] = useState('');
@@ -315,7 +329,7 @@ function GuidesTab({ faculties, departments, prefillTitle, onClearPrefill, q, se
   }
 
   const needs = rows.map((r) => ({ r, why: attention(r) })).filter((x) => x.why);
-  const filteredRows = rows.filter((r) => has(q, r.title, r.slug, r.category, r.summary, r.published ? '' : 'draft'));
+  const filteredRows = rows.filter((r) => has(q, r.title, r.slug, r.category, r.summary, r.published ? 'showing' : 'draft hidden'));
   const edit = (r: R) => { setMsg(''); setEditing({ row: toForm(r), isNew: false }); };
 
   return (
@@ -354,13 +368,14 @@ function GuidesTab({ faculties, departments, prefillTitle, onClearPrefill, q, se
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                   <span className="text-xs">{r.category}</span>
                   <span className="text-xs font-mono text-muted-foreground/80">/{r.slug}</span>
-                  {r.published ? <StatusBadge status={statusOf(r.last_verified, r.valid_until, r.status_override)} /> : <NeutralBadge>Draft</NeutralBadge>}
+                  {r.published ? <StatusBadge status={statusOf(r.last_verified, r.valid_until, r.status_override)} /> : <NeutralBadge>Hidden / draft</NeutralBadge>}
                   {r.published && r.status_override && <NeutralBadge>Status set by hand</NeutralBadge>}
                 </div>
                 {r.last_verified && r.verified_by && <p className="mt-1 text-xs text-muted-foreground">Last verified by {r.verified_by} on {fmt(r.last_verified)}</p>}
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="secondary" onClick={() => edit(r)}>Edit</Button>
+                <VisibilityButton table="guides" id={r.slug} visible={!!r.published} reload={load} />
                 <Confirm title={`Delete "${r.title}"?`} onConfirm={async () => { await call('DELETE', 'data/guides?key=' + r.slug); load(); }}>
                   <Button size="sm" variant="ghost">Delete</Button>
                 </Confirm>
@@ -623,6 +638,7 @@ function UpdatesTab({ faculties, departments, q, setQ }: { faculties: R[]; depar
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="secondary" onClick={() => { setMsg(''); setPush(false); setU({ ...r, audience_faculties: r.audience_faculties ?? [], audience_departments: r.audience_departments ?? [], recommended_guides: r.recommended_guides ?? [] }); }}>Edit</Button>
+                <VisibilityButton table="announcements" id={r.id} visible={!!r.active} reload={load} />
                 <Confirm title={`Delete "${r.title}"?`} onConfirm={async () => { await call('DELETE', 'data/announcements?key=' + r.id); load(); }}>
                   <Button size="sm" variant="ghost">Delete</Button>
                 </Confirm>

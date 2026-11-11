@@ -14,12 +14,12 @@ type Method = 'post' | 'patch' | 'delete';
 const T: Record<string, { order: string; key: string; fields: string[]; can: Method[]; limit?: number; cols: string; noun: string; label: (r: R) => string }> = {
   comments: { order: 'created_at.desc', key: 'id', fields: ['approved'], can: ['patch', 'delete'], cols: 'id,guide_slug', noun: 'comment', label: (r) => `on ${r.guide_slug}` },
   guides: {
-    order: 'updated_at.desc', key: 'slug', can: ['post', 'delete'], cols: 'slug,title', noun: 'guide', label: (r) => `"${r.title}"`,
+    order: 'updated_at.desc', key: 'slug', can: ['post', 'patch', 'delete'], cols: 'slug,title', noun: 'guide', label: (r) => `"${r.title}"`,
     fields: ['slug', 'title', 'category', 'summary', 'steps', 'mistakes', 'images', 'source_title', 'source_owner', 'source_url', 'last_verified', 'published', 'publish_at', 'key_facts', 'troubleshooting', 'related', 'valid_until', 'status_override'],
   },
   reports: { order: 'created_at.desc', key: 'id', fields: ['resolved'], can: ['patch', 'delete'], cols: 'id,guide_slug,type', noun: 'report', label: (r) => (r.type === 'general' ? '(general feedback)' : `on ${r.guide_slug}`) },
   search_misses: { order: 'created_at.desc', key: 'id', fields: [], can: ['delete'], cols: 'id', noun: 'missed search', label: () => '' },
-  announcements: { order: 'created_at.desc', key: 'id', fields: ['id', 'title', 'body', 'source_url', 'active', 'publish_at', 'recommended_guides'], can: ['post', 'delete'], cols: 'id,title', noun: 'update', label: (r) => `"${r.title}"` },
+  announcements: { order: 'created_at.desc', key: 'id', fields: ['id', 'title', 'body', 'source_url', 'active', 'publish_at', 'recommended_guides'], can: ['post', 'patch', 'delete'], cols: 'id,title', noun: 'update', label: (r) => `"${r.title}"` },
   audit_log: { order: 'created_at.desc', key: 'id', fields: [], can: [], limit: 200, cols: 'id', noun: 'entry', label: () => '' },
 };
 
@@ -135,7 +135,13 @@ export const PATCH = adminWrite<P>(async ({ req, params }) => {
   if (!cfg) return no('Not available.', 503);
   if (!cfg.can.includes('patch')) return no('Not allowed.', 400);
   const { id, ...rest } = await req.json().catch(() => ({}));
-  const patch = pick(rest, cfg.fields);
+  const visibilityField = table === 'guides' ? 'published' : table === 'announcements' ? 'active' : null;
+  const patch = pick(rest, visibilityField ? [visibilityField] : cfg.fields);
+  if (visibilityField) {
+    if (typeof patch[visibilityField] !== 'boolean') return no('Visibility must be true or false.', 400);
+    patch.publish_at = null; // A manual visibility choice cancels pending publication.
+    if (table === 'guides') patch.updated_at = new Date().toISOString();
+  }
   if (id === undefined || !Object.keys(patch).length) return no('Nothing to update.', 400);
   const r = await sb(`${table}?${cfg.key}=eq.${enc(String(id))}&select=${cfg.cols}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(patch) });
   if (!r.ok) return no('Update failed.', 400);
@@ -147,7 +153,7 @@ export const PATCH = adminWrite<P>(async ({ req, params }) => {
   let entry: AuditEntry;
   if (table === 'comments') entry = { action: 'approve', table, target: String(id), summary: `${patch.approved ? 'Approved' : 'Hid'} comment ${label}` };
   else if (table === 'reports') entry = { action: 'update', table, target: String(id), summary: `Marked report ${label} as ${patch.resolved ? 'resolved' : 'open'}` };
-  else entry = { action: 'update', table, target: String(id), summary: `Updated ${cfg.noun} ${label}` };
+  else entry = { action: 'update', table, target: String(id), summary: `${visibilityField && patch[visibilityField] ? 'Showed' : 'Hid'} ${cfg.noun} ${label}` };
   return { response: Response.json({ ok: true }), audit: entry };
 });
 
