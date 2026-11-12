@@ -17,21 +17,27 @@ export default function Comments({ slug }: { slug: string }) {
   const composer = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    let stopped = false, loading = false;
+    let stopped = false, loading = false, loaded = false;
     const controller = new AbortController();
     async function refresh() {
       if (loading || document.visibilityState !== 'visible' || !navigator.onLine) return;
       loading = true;
       try {
         const r = await fetch('/api/comments?slug=' + encodeURIComponent(slug), { credentials: 'omit', signal: controller.signal });
-        if (r.ok && !stopped) { setList(await r.json()); setOff(false); }
+        if (stopped) return;
+        if (r.ok) { setList(await r.json()); setOff(false); loaded = true; }
+        // Only replace the thread when nothing has ever loaded; a later failure keeps what is on screen.
+        else if (!loaded) setOff(true);
       } catch {} finally { loading = false; }
     }
     void refresh();
-    const timer = setInterval(refresh, 5000);
+    // Comments do not need to be live to the second. One minute keeps the thread fresh without
+    // spending the free hosting allowance, and returning to the tab checks immediately.
+    const timer = setInterval(refresh, 60_000);
     document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
     window.addEventListener('online', refresh);
-    return () => { stopped = true; controller.abort(); clearInterval(timer); document.removeEventListener('visibilitychange', refresh); window.removeEventListener('online', refresh); };
+    return () => { stopped = true; controller.abort(); clearInterval(timer); document.removeEventListener('visibilitychange', refresh); window.removeEventListener('focus', refresh); window.removeEventListener('online', refresh); };
   }, [slug]);
 
   async function submit(e: React.FormEvent) {

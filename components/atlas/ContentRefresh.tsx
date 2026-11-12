@@ -2,6 +2,10 @@
 import { useEffect, startTransition } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 
+// How often an open page asks whether content changed. Kept well above the 5-minute revalidate
+// window so free-tier request limits are not burned by visitors who simply leave a tab open.
+const CHECK_MS = 60_000;
+
 // Refresh server content, not the document: scroll, search state and draft inputs survive.
 export function ContentRefresh() {
   const router = useRouter();
@@ -31,14 +35,18 @@ export function ContentRefresh() {
       finally { clearTimeout(timeout); inFlight = false; }
     }
     void check();
-    const timer = setInterval(check, 5000);
+    // Pages revalidate at most every 5 minutes, so polling faster than that finds nothing new and only
+    // spends the free hosting allowance. A tab that comes back into view checks straight away instead.
+    const timer = setInterval(check, CHECK_MS);
     document.addEventListener('visibilitychange', check);
+    window.addEventListener('focus', check);
     window.addEventListener('online', check);
     return () => {
       stopped = true;
       controller?.abort();
       clearInterval(timer);
       document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('focus', check);
       window.removeEventListener('online', check);
     };
   }, [path, router]);
