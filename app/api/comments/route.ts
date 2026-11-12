@@ -1,4 +1,4 @@
-import { createHash } from 'crypto';
+import { ipHash } from '@/lib/guard';
 import { getGuides } from '@/lib/db';
 import { moderate } from '@/lib/moderate';
 import { visibleComments } from '@/lib/comments';
@@ -42,9 +42,8 @@ export async function POST(req: Request) {
     if (!parent.ok || !(await parent.json()).length) return bad('This comment is no longer available for replies.');
   }
 
-  const ip = (req.headers.get('x-forwarded-for') ?? 'unknown').split(',')[0].trim();
-  const ip_hash = createHash('sha256').update(ip + (process.env.IP_SALT ?? '')).digest('hex');
-  const since = encodeURIComponent(new Date(Date.now() - WINDOW_MIN * 60_000).toISOString());  const recent = await fetch(`${URL_}/rest/v1/comments?ip_hash=eq.${ip_hash}&created_at=gte.${since}&select=id`, { headers: hdr(), cache: 'no-store' });
+  const ip_hash = ipHash(req);
+  const since = encodeURIComponent(new Date(Date.now() - WINDOW_MIN * 60_000).toISOString()); const recent = await fetch(`${URL_}/rest/v1/comments?ip_hash=eq.${ip_hash}&created_at=gte.${since}&select=id`, { headers: hdr(), cache: 'no-store' });
   if (recent.ok && (await recent.json()).length >= LIMIT) return bad(`Too many comments. Please wait ${WINDOW_MIN} minutes and try again.`, 429);
   const m = await moderate(text);
   if (m.verdict === 'reject') return bad("This comment can't be posted. Remove personal details, accusations or links and try again.");
