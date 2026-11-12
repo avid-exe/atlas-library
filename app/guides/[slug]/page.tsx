@@ -63,7 +63,7 @@ export default async function GuideDetail({ params }: { params: Promise<{ slug: 
     <PageShell narrow>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
       />
       <div className="not-print">
         <Link

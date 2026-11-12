@@ -1,7 +1,6 @@
 import { createHash } from 'crypto';
 export const ipHash = (req: Request) => {
   const ip = req.headers.get('x-real-ip')
-    || req.headers.get('x-vercel-ip')
     || (req.headers.get('x-forwarded-for') ?? 'unknown').split(',')[0].trim();
   return createHash('sha256').update(ip + (process.env.IP_SALT ?? '')).digest('hex');
 };

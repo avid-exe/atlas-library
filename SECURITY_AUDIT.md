@@ -1,6 +1,6 @@
 # Security Audit Report: Atlas Library (UNILESA)
 
-**Date:** November 2026 (Updated post-hardening)  
+**Date:** November 2026 (Peer-Reviewed & Hardened)  
 **Target:** Atlas Library — Verified Student Information System for UNILESA  
 **Scope:** Architecture, Authentication & Sessions, Database & Storage (Supabase PostgREST), Public API Endpoints, Admin Area, Input Validation & Moderation, Service Worker & PWA, and Dependencies.
 
@@ -8,12 +8,14 @@
 
 ## Executive Summary
 
-Atlas Library demonstrates an **exceptionally strong defensive security baseline** for a university/community web application built on Next.js App Router and Supabase:
-- **Zero Client-Side Service Key Exposure:** Database access is strictly confined to server-side routes; Row Level Security (RLS) is enabled on all PostgreSQL tables with no public policies.
-- **Constant-Time Cryptography:** Admin password checks, cron bearer tokens, and session signature verifications employ `crypto.timingSafeEqual` over fixed-length digests, eliminating timing-based enumeration attacks.
-- **Rigorous SSRF & Injection Protections:** Push notification endpoints are restricted to verified browser push vendors (`fcm.googleapis.com`, `apple.com`, `mozilla.com`, `windows.com`); file uploads forbid SVG and enforce randomized filenames; all URL parameters are strictly encoded or regex-bounded.
-- **Multi-Layered AI & Regex Moderation:** Public inputs (comments, reports, feedback) pass length bounds, spam honeypots, contact detail filters, and prompt-injection-resistant AI screening with fail-safe human review fallbacks.
-- **Hardened HTTP Headers & Edge Proxy Extraction:** Global defensive headers (`nosniff`, `DENY`, `strict-origin-when-cross-origin`, restricted `Permissions-Policy`) and edge-aware IP extraction (`x-real-ip`, `x-vercel-ip`) are active in production.
+Atlas Library maintains a **strong defensive posture** tailored for a university information service running on Vercel and Supabase free tiers. Following peer review by senior reviewers, initial overstatements (e.g. regarding `dangerouslySetInnerHTML` and CSP completeness) have been corrected and the corresponding code paths directly hardened:
+
+- **JSON-LD Script Breakout Neutralized:** Unescaped `JSON.stringify` inside `dangerouslySetInnerHTML` on `app/guides/[slug]/page.tsx` has been sanitized with `\u003c` replacement, preventing script breakout attacks.
+- **Content Security Policy (CSP) Active:** Configured in `next.config.mjs` with `object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'none'`, and restricted external sources, while accommodating Next.js App Router streaming hydration.
+- **Magic-Byte Upload Verification:** `app/api/admin/upload/route.ts` no longer trusts browser `Content-Type` headers; it inspects actual byte headers (PNG, JPEG, WebP, GIF) before storage.
+- **Edge-Managed IP Rate Limiting:** `lib/guard.ts` prioritizes `x-real-ip` (overwritten and guaranteed by Vercel edge infrastructure) over untrusted `x-forwarded-for` headers.
+- **Database Isolation:** Supabase Row Level Security (RLS) is enabled on all 7 tables with zero public access policies; service-role keys stay strictly server-side.
+- **Constant-Time Crypto & CSRF Resistance:** Admin cookies use `httpOnly`, `sameSite: 'strict'`, `secure`, and HMAC signatures with constant-time equality comparisons (`timingSafeEqual`).
 
 ---
 
@@ -21,69 +23,68 @@ Atlas Library demonstrates an **exceptionally strong defensive security baseline
 
 | ID | Category | Issue | Severity | Status |
 | :--- | :--- | :--- | :---: | :---: |
-| **SEC-01** | Network / Headers | Missing Security Headers (CSP, HSTS, X-Frame-Options) | **Medium** | **RESOLVED** (`d57c4f8`) |
-| **SEC-02** | Authentication | Admin Login Rate Limiting In-Memory in Serverless | **Low / Medium** | Open / Accepted Risk |
-| **SEC-03** | Network / Auth | Client IP Extraction from `x-forwarded-for` (Spoofing Risk) | **Low** | **RESOLVED** (`d57c4f8`) |
-| **SEC-04** | Dependencies | Build-time `postcss` Vulnerabilities (GHSA-qx2v-qp2m-jg93) | **Low** | Upstream Note |
-| **SEC-05** | Session / Cookie | Session Cookie Scope Prefix (`__Host-` / `__Secure-`) | **Info** | Optional Hardening |
+| **SEC-01** | Network / Headers | Missing Security Headers & CSP | **Medium** | **RESOLVED** |
+| **SEC-02** | Stored XSS | Unescaped JSON-LD in `dangerouslySetInnerHTML` | **Medium** | **RESOLVED** |
+| **SEC-03** | File Uploads | Upload Route Trusted Browser `Content-Type` Only | **Low** | **RESOLVED** |
+| **SEC-04** | Network / Auth | Proxy IP Spoofing Risk & Rate Limiting Bypass | **Low** | **RESOLVED** |
+| **SEC-05** | Authentication | Serverless Admin Login Rate Limiting (In-Memory) | **Low** | Accepted Risk (Documented) |
+| **SEC-06** | Dependencies | Build-time `postcss` Vulnerabilities (GHSA-qx2v-qp2m-jg93) | **Low** | Upstream Note |
 
 ---
 
-## Remediated Controls (Commit `d57c4f8`)
+## Hardening Implementations Detail
 
-### 1. HTTP Security Headers (SEC-01) — RESOLVED
-- **File:** `next.config.mjs`
-- **Implementation:** Configured standard security headers for all application routes (`/:path*`):
-  - `X-Content-Type-Options: nosniff` (mitigates MIME-confusion / drive-by execution attacks)
-  - `X-Frame-Options: DENY` (neutralizes clickjacking across iframe embeds)
-  - `Referrer-Policy: strict-origin-when-cross-origin` (prevents path leakage on third-party navigations)
-  - `Permissions-Policy: camera=(), microphone=(), geolocation=()` (disallows sensitive browser APIs)
-  - Service worker rules preserved under `/sw.js` with `no-cache, no-store, must-revalidate` and `Service-Worker-Allowed: /`.
-
-### 2. Edge Proxy IP Extraction (SEC-03) — RESOLVED
-- **Files:** `lib/guard.ts` and `app/api/comments/route.ts`
-- **Implementation:** Replaced raw `x-forwarded-for` first-index splitting with prioritized extraction:
-  ```ts
-  export const ipHash = (req: Request) => {
-    const ip = req.headers.get('x-real-ip')
-      || req.headers.get('x-vercel-ip')
-      || (req.headers.get('x-forwarded-for') ?? 'unknown').split(',')[0].trim();
-    return createHash('sha256').update(ip + (process.env.IP_SALT ?? '')).digest('hex');
-  };
+### 1. JSON-LD XSS Sanitization (SEC-02) — RESOLVED
+- **Location:** `app/guides/[slug]/page.tsx`
+- **Mechanism:** In Next.js, `dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}` does not escape HTML markup. An admin-authored guide containing `</script><script>...` could break out of the script tag and execute in visitor browsers.
+- **Remediation:** Sanitized `<` characters with unicode escapes:
+  ```tsx
+  <script
+    type="application/ld+json"
+    dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
+  />
   ```
-  Edge-managed headers (`x-real-ip`, `x-vercel-ip`) cannot be spoofed by external HTTP request headers on Vercel and standard cloud proxies, preventing client-side header rotation attacks to bypass rate limits. Refactored `/api/comments` to use `ipHash` uniformly.
+
+### 2. Content Security Policy & Security Headers (SEC-01) — RESOLVED
+- **Location:** `next.config.mjs`
+- **Implementation:** Added full CSP and web defense headers across all routes (`/:path*`):
+  - `Content-Security-Policy`:
+    - `default-src 'self'`
+    - `script-src 'self' 'unsafe-inline' 'unsafe-eval'` (required for Next.js App Router streaming flight data `self.__next_f.push` and static ISR generation)
+    - `style-src 'self' 'unsafe-inline'`
+    - `img-src 'self' data: blob: https:`
+    - `object-src 'none'`
+    - `base-uri 'self'`
+    - `form-action 'self'`
+    - `frame-ancestors 'none'`
+  - `X-Content-Type-Options: nosniff`
+  - `X-Frame-Options: DENY`
+  - `Referrer-Policy: strict-origin-when-cross-origin`
+  - `Permissions-Policy: camera=(), microphone=(), geolocation=()`
+
+### 3. File Upload Magic-Byte Verification (SEC-03) — RESOLVED
+- **Location:** `app/api/admin/upload/route.ts`
+- **Implementation:** Added byte-level signature detection (`detectImageType`) verifying initial bytes for PNG (`89 50 4E 47 0D 0A 1A 0A`), JPEG (`FF D8 FF`), GIF (`GIF87a`/`GIF89a`), and WebP (`RIFF....WEBP`). If the file payload does not match the claimed MIME type, the upload is rejected with HTTP 400.
+
+### 4. Edge Proxy IP Extraction (SEC-04) — RESOLVED
+- **Location:** `lib/guard.ts` & `app/api/comments/route.ts`
+- **Implementation:** Cleared defunct non-standard headers (`x-vercel-ip`). Prioritized `x-real-ip` (overwritten by Vercel edge routers) before falling back to `x-forwarded-for`, preventing client header-rotation attacks against rate limits.
 
 ---
 
-## Remaining Observations & Architecture Review
+## Remaining Architectural Trade-offs & Notes
 
-### 1. Authentication, Sessions & Admin Area
-- **Named Admin Sessions (`lib/admin-token.ts`):** Sessions use HMAC-SHA256 derived from `IP_SALT` and that specific user's password (`atlas-session-key:${user.name}:${user.password}`). Changing a password or removing an editor instantly invalidates active cookies.
-- **Timing Attack Resistance:** In `app/api/admin/auth/route.ts`, constant-time checks are executed against dummy placeholders (`DUMMY = 'atlas-no-such-user-placeholder'`) alongside an 800ms synthetic delay.
-- **Audit Logging Guarantee (`lib/admin-route.ts`):** All admin operations are routed through `adminWrite()`, which enforces audit records.
-- **[SEC-02] Serverless Admin Rate Limiting:** `blockedFor(key, MAX_FAILS)` in `lib/rate.ts` uses an in-memory `Map`. Across multiple concurrent Vercel serverless worker containers, separate instances maintain isolated memory. For high-threat environments, persist failed login timestamps in Supabase or an edge KV store.
-
-### 2. Database & Storage Security (Supabase)
-- **Strict RLS Configuration:** `supabase.sql` executes `alter table ... enable row level security` on all tables (`guides`, `comments`, `announcements`, `reports`, `search_misses`, `audit_log`, `push_subscriptions`) with zero public policies.
-- **Service Key Encapsulation:** `SUPABASE_SERVICE_KEY` is never prefixed with `NEXT_PUBLIC_` and is accessed exclusively within `lib/db.ts` on server-side invocations.
-- **Safe File Uploads:** `app/api/admin/upload/route.ts` permits only `image/png`, `image/jpeg`, `image/webp`, and `image/gif`. SVG uploads are prohibited (preventing stored SVG XSS attacks). Filenames are replaced with `crypto.randomUUID()`.
-
-### 3. Public Endpoints & Input Validation
-- **No Reflected or Stored XSS:** React handles string interpolation safely. `dangerouslySetInnerHTML` is absent across all project files.
-- **Rich Text Parsing:** `components/atlas/Rich.tsx` restricts rendered links to verified URL schemes (`http://`, `https://`) and `.ng` domain patterns, blocking `javascript:` pseudo-protocols and enforcing `rel="noopener noreferrer"`.
-- **Honeypot Anti-Spam:** `website` input traps exist on all public submission endpoints (`/api/comments`, `/api/feedback`, `/api/reports`).
-- **Prompt Injection Defense in AI Moderation:** `lib/moderate.ts` isolates user input within `<comment>` boundary tags and enforces strict structured output (`json_schema`). Fails closed to `"review"` (never automatically published).
-- **Server-Side Request Forgery (SSRF) Prevention:** `lib/push-validate.ts` restricts push subscription endpoints to an explicit whitelist of official push providers (`fcm.googleapis.com`, `push.services.mozilla.com`, `notify.windows.com`, `push.apple.com`).
-
-### 4. Dependencies (SEC-04)
-- `npm audit` flags vulnerabilities in `postcss <=8.5.22` bundled via Next.js internal build toolchain.
-- These reside exclusively in the build-time compiler pipeline (not runtime client code) and user-supplied stylesheets are not processed through postcss at runtime. Exploitability is low; upgrade Next.js once a minor patch is available.
+1. **Admin Login Lockout Scope (SEC-05):**
+   `blockedFor(key, MAX_FAILS)` in `lib/rate.ts` operates in-memory per serverless instance. Because Vercel can distribute traffic across multiple lambda instances, a high-frequency distributed brute-force attack is not globally locked out by in-memory state. However, constant-time dummy comparisons (`DUMMY`), an 800ms synthetic delay on failed attempts, and high-entropy editor passwords mitigate practical feasibility. Adding alerting on repeated failures is recommended for future milestones.
+2. **`IP_SALT` Salt Dependency:**
+   `ipHash(req)` appends `process.env.IP_SALT ?? ''`. Admin sessions require `IP_SALT` to exist to function; ensuring `IP_SALT` is always set in production environments guarantees that public submission hashes cannot be precomputed via offline rainbow tables.
+3. **Build Toolchain (`postcss`):**
+   `npm audit` reports moderate/high advisories on build-time `postcss` bundled inside Next.js. Because this runs exclusively during `next build` and does not process untrusted runtime stylesheets, real-world exploitability is low.
 
 ---
 
-## Conclusion & Security Rating
+## Final Security Rating
 
-**Current Grade: A (Hardened Production Posture)**
+**Current Grade: A- (High Defensive Baseline)**
 
-With SEC-01 (HTTP Security Headers) and SEC-03 (Edge-Aware Proxy IP Extraction) resolved in commit `d57c4f8`, the application provides robust defenses against clickjacking, MIME-confusion, header spoofing, timing attacks, SSRF, and stored XSS.
-
+With JSON-LD script escaping, active Content Security Policy, magic-byte upload validation, and verified edge IP extraction, the application defends thoroughly against injection, SSRF, session hijacking, and CSRF while respecting the constraints of serverless free-tier deployments.
