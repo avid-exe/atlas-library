@@ -74,7 +74,7 @@ export function NotifyToggle() {
     denied: '',
     unsupported: 'This browser does not support notifications.',
     dev: 'Notifications work in the deployed app only.',
-    'ios-install': 'On iPhone, notifications only work after you add Atlas to your home screen (iOS 16.4 or later). Tap Share, then Add to Home Screen, and open Atlas from there.',
+    'ios-install': 'On iPhone, notifications only work after you add Atlas Library to your home screen (iOS 16.4 or later). Tap Share, then Add to Home Screen, and open Atlas Library from there.',
   };
 
   return (

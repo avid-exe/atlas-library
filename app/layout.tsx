@@ -7,8 +7,9 @@ import { PwaRegister } from '@/components/atlas/PwaRegister';
 export const metadata: Metadata = {
   metadataBase: process.env.NEXT_PUBLIC_SITE_URL ? new URL(process.env.NEXT_PUBLIC_SITE_URL) : undefined,
   title: 'Atlas Library — verified UNILESA student information',
+  applicationName: 'Atlas Library',
   description: 'Find what you need at UNILESA, with the official source behind it.',
-  appleWebApp: { capable: true, title: 'Atlas', statusBarStyle: 'default' },
+  appleWebApp: { capable: true, title: 'Atlas Library', statusBarStyle: 'default' },
 };
 // Browser bar colours match the --background token in light and dark mode.
 export const viewport: Viewport = {

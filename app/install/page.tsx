@@ -18,7 +18,7 @@ export default function InstallPage() {
             <li>Tap the Share button.</li>
             <li>Tap Add to Home Screen, then Add.</li>
           </ol>
-          <p className="mt-2 text-muted-foreground">Notifications on iPhone need iOS 16.4 or later, and only work after you open Atlas from the home screen icon.</p>
+          <p className="mt-2 text-muted-foreground">Notifications on iPhone need iOS 16.4 or later, and only work after you open Atlas Library from the home screen icon.</p>
         </section>
         <section className={card}>
           <h2 className="text-base font-semibold">Android and computers</h2>

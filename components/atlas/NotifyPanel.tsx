@@ -34,10 +34,10 @@ export function BlockedHelp() {
         <section className={box} aria-labelledby="bh-safari">
           <h3 id="bh-safari" className="font-medium">Safari on iPhone</h3>
           <ol className="mt-2 list-decimal space-y-1 pl-5 text-muted-foreground">
-            <li>Add Atlas to your home screen and open it from there.</li>
+            <li>Add Atlas Library to your home screen and open it from there.</li>
             <li>Open the iPhone Settings app, then Notifications.</li>
-            <li>Choose Atlas and turn on Allow Notifications.</li>
-            <li>Open Atlas again.</li>
+            <li>Choose Atlas Library and turn on Allow Notifications.</li>
+            <li>Open Atlas Library again.</li>
           </ol>
         </section>
         <section className={box} aria-labelledby="bh-android">
@@ -133,7 +133,7 @@ export function NotifyPanel() {
     unsupported: 'This browser does not support notifications. You can still read Updates any time.',
     dev: 'Notifications work in the deployed app only.',
     'not-set-up': 'Notifications are not set up on this site yet.',
-    'ios-install': 'On iPhone, notifications only work after you add Atlas to your home screen (iOS 16.4 or later). Tap Share, then Add to Home Screen, and open Atlas from there.',
+    'ios-install': 'On iPhone, notifications only work after you add Atlas Library to your home screen (iOS 16.4 or later). Tap Share, then Add to Home Screen, and open Atlas Library from there.',
   };
   const badge = state === 'on' ? <StatusBadge status="verified" className="[&>svg]:hidden" /> : null;
 

@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     id: '/',
     name: 'Atlas Library',
-    short_name: 'Atlas',
+    short_name: 'Atlas Library',
     description: 'Verified plain-language student guides for the University of Ilesa (UNILESA).',
     start_url: '/',
     scope: '/',

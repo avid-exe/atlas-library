@@ -104,7 +104,7 @@ export function PushPrompt() {
   }
 
   const none = !topics.urgent && !topics.guides;
-  const title = { ask: 'Get alerts from Atlas?', ios: 'Get alerts on your iPhone', working: 'One moment…', topics: 'Notifications are on', blocked: 'Notifications are blocked', error: 'Could not turn on notifications', closed: '' }[step];
+  const title = { ask: 'Get alerts from Atlas Library?', ios: 'Get alerts on your iPhone', working: 'One moment…', topics: 'Notifications are on', blocked: 'Notifications are blocked', error: 'Could not turn on notifications', closed: '' }[step];
   const link = 'text-link underline underline-offset-4 hover:no-underline';
 
   return (
@@ -119,7 +119,7 @@ export function PushPrompt() {
           <h2 id="pp-title" className="font-semibold leading-snug">{title}</h2>
           <div id="pp-body" className="mt-1 text-sm text-muted-foreground" aria-live="polite">
             {step === 'ask' && <p>Get a short alert for urgent notices. Alerts for new guides will follow. You can change this any time on the <Link href="/notifications" className={link}>Notifications page</Link>.</p>}
-            {step === 'ios' && <p>On iPhone, notifications only work after you add Atlas to your Home Screen (iOS 16.4 or later). Tap Share, then Add to Home Screen, and open Atlas from there. You can change alerts any time on the <Link href="/notifications" className={link}>Notifications page</Link>.</p>}
+            {step === 'ios' && <p>On iPhone, notifications only work after you add Atlas Library to your Home Screen (iOS 16.4 or later). Tap Share, then Add to Home Screen, and open Atlas Library from there. You can change alerts any time on the <Link href="/notifications" className={link}>Notifications page</Link>.</p>}
             {step === 'working' && <p>Waiting for your browser…</p>}
             {step === 'topics' && <p>Choose what you want to hear about. You can change this any time on the <Link href="/notifications" className={link}>Notifications page</Link>.</p>}
             {step === 'blocked' && <p>Your browser is blocking notifications for this site. Steps to allow them are on the <Link href="/notifications" className={link}>Notifications page</Link>.</p>}
