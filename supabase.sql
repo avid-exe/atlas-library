@@ -152,3 +152,7 @@ begin
 end $$;
 create index if not exists guides_schedule_idx on guides (publish_at) where published = false;
 create index if not exists announcements_schedule_idx on announcements (publish_at) where active = false;
+
+-- Reversible admin inbox hiding.
+alter table reports add column if not exists hidden boolean not null default false;
+alter table search_misses add column if not exists hidden boolean not null default false;

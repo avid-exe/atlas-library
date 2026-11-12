@@ -218,6 +218,16 @@ function VisibilityButton({ table, id, visible, reload }: { table: 'guides' | 'a
   }}>{busy ? 'Saving…' : visible ? 'Hide' : 'Show'}</Button>{error && <p role="alert" className="max-w-60 text-xs text-destructive">{error}</p>}</div>;
 }
 
+function InboxHide({ table, id, term, hidden, reload }: { table: 'reports' | 'search_misses'; id?: string; term?: string; hidden: boolean; reload: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  return <div><Button size="sm" variant="secondary" disabled={busy} onClick={async () => {
+    setBusy(true); setError('');
+    try { const r = await call('PATCH', 'data/' + table, { id, term, hidden: !hidden }); if (!r.ok) setError(r.j.error || 'Update failed.'); else reload(); }
+    catch { setError('Could not update. Try again.'); } finally { setBusy(false); }
+  }}>{busy ? 'Saving…' : hidden ? 'Show' : 'Hide'}</Button>{error && <p role="alert" className="text-xs text-destructive">{error}</p>}</div>;
+}
+
 function CommentsTab({ comments, reload, q, setQ }: { comments: R[]; reload: () => void } & SearchProps) {
   const [replyId, setReplyId] = useState<string | null>(null);
   const [reply, setReply] = useState('');
@@ -659,6 +669,8 @@ const ACTION: Record<string, string> = { create: 'Created', update: 'Updated', d
 function HistoryTab({ q, setQ }: SearchProps) {
   const [rows, setRows] = useState<R[] | null>(null);
   const [who, setWho] = useState('');
+  const [clearing, setClearing] = useState(false);
+  const [error, setError] = useState('');
   const load = useCallback(async () => { const r = await call('GET', 'data/audit_log'); setRows(r.j.rows ?? []); }, []);
   useEffect(() => { load(); }, [load]);
   if (!rows) return <p className="text-muted-foreground">Loading…</p>;
@@ -677,6 +689,12 @@ function HistoryTab({ q, setQ }: SearchProps) {
           </select>
         </div>
         <Button variant="secondary" size="sm" onClick={load}>Refresh</Button>
+        <Confirm title="Clear all previous admin history? A record of this action will remain." onConfirm={async () => {
+          setClearing(true); setError('');
+          try { const r = await call('DELETE', 'data/audit_log?key=*'); if (!r.ok) setError(r.j.error || 'Clear failed.'); else { setWho(''); setQ(''); await load(); } }
+          catch { setError('Could not clear history. Try again.'); } finally { setClearing(false); }
+        }}><Button variant="secondary" size="sm" disabled={clearing || !rows.length}>{clearing ? 'Clearing…' : 'Clear all history'}</Button></Confirm>
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       </div>
       <p className="mt-3 text-sm text-muted-foreground">Newest first. Shows the last 200 changes. Times are UTC.</p>
       {shown.length ? (
@@ -705,12 +723,14 @@ const KIND: Record<string, string> = {
 const kindLabel = (r: R) => (r.type === 'general' ? (FEEDBACK_TYPES.find((t) => t.id === r.kind)?.label ?? r.kind) : (KIND[r.kind] ?? r.kind));
 
 function ReportsTab({ q, setQ }: SearchProps) {
+  const [showHidden, setShowHidden] = useState(false);
   const [rows, setRows] = useState<R[]>([]);
   const load = useCallback(async () => { const r = await call('GET', 'data/reports'); setRows((r.j.rows ?? []).sort((a: R, b: R) => Number(a.resolved) - Number(b.resolved))); }, []);
   useEffect(() => { load(); }, [load]);
-  const shown = rows.filter((r) => has(q, r.type === 'general' ? 'general feedback' : r.guide_slug, r.page, r.note, kindLabel(r), r.kind, r.resolved ? 'resolved' : 'open'));
+  const shown = rows.filter((r) => !!r.hidden === showHidden && has(q, r.type === 'general' ? 'general feedback' : r.guide_slug, r.page, r.note, kindLabel(r), r.kind, r.resolved ? 'resolved' : 'open'));
   return (
     <div>
+      <Button size="sm" variant="secondary" className="mb-3" onClick={() => setShowHidden(!showHidden)}>{showHidden ? "Back to visible reports" : "View hidden reports"}</Button>
       <SearchBar id="s-reports" label="Search reports" hint="Guide, note or type" value={q} onChange={setQ} shown={shown.length} />
       {!rows.length ? <p className="text-muted-foreground">No reports yet.</p> : !shown.length ? <p className="text-muted-foreground">No reports match your search.</p> : (
     <ul className="space-y-3">
@@ -726,6 +746,7 @@ function ReportsTab({ q, setQ }: SearchProps) {
           {r.note && <p className="mt-2 whitespace-pre-wrap">{r.note}</p>}
           <div className="mt-3 flex flex-wrap gap-2">
             <Button size="sm" variant={r.resolved ? 'secondary' : 'default'} onClick={async () => { await call('PATCH', 'data/reports', { id: r.id, resolved: !r.resolved }); load(); }}>{r.resolved ? 'Reopen' : 'Mark resolved'}</Button>
+            <InboxHide table="reports" id={r.id} hidden={!!r.hidden} reload={load} />
             <Confirm title="Delete this report?" onConfirm={async () => { await call('DELETE', 'data/reports?key=' + r.id); load(); }}><Button size="sm" variant="ghost">Delete</Button></Confirm>
           </div>
         </li>
@@ -737,15 +758,16 @@ function ReportsTab({ q, setQ }: SearchProps) {
 }
 
 function SearchesTab({ onCreateGuide, q, setQ }: { onCreateGuide: (term: string) => void } & SearchProps) {
+  const [showHidden, setShowHidden] = useState(false);
   const [rows, setRows] = useState<R[]>([]);
   const [error, setError] = useState('');
   const load = useCallback(async () => { const r = await call('GET', 'data/search_misses'); setRows(r.j.rows ?? []); }, []);
   useEffect(() => { load(); }, [load]);
-  const agg = Object.values(rows.reduce((m: Record<string, { q: string; n: number }>, r) => { (m[r.q] ??= { q: r.q, n: 0 }).n++; return m; }, {})).sort((a, b) => b.n - a.n);
+  const agg = Object.values(rows.filter((r) => !!r.hidden === showHidden).reduce((m: Record<string, { q: string; n: number }>, r) => { (m[r.q] ??= { q: r.q, n: 0 }).n++; return m; }, Object.create(null))).sort((a, b) => b.n - a.n);
   const shown = agg.filter((a) => has(q, a.q));
-  if (!agg.length) return <div><SearchBar id="s-searches" label="Search missed searches" hint="What students typed" value={q} onChange={setQ} shown={0} /><p className="text-muted-foreground">No missed searches yet. Searches that find no guide will appear here.</p></div>;
   return (
     <div>
+      <Button size="sm" variant="secondary" className="mb-3" onClick={() => setShowHidden(!showHidden)}>{showHidden ? "Back to visible searches" : "View hidden searches"}</Button>
       <SearchBar id="s-searches" label="Search missed searches" hint="What students typed" value={q} onChange={setQ} shown={shown.length} />
       <p className="text-sm text-muted-foreground">What students searched for and did not find. You can click &ldquo;Create guide&rdquo; to draft a new guide immediately.</p>
       {error && <p role="alert" className="mt-3 text-sm text-expired-text">{error}</p>}
@@ -761,6 +783,7 @@ function SearchesTab({ onCreateGuide, q, setQ }: { onCreateGuide: (term: string)
               <Button size="sm" variant="secondary" onClick={() => onCreateGuide(a.q)}>
                 <Plus className="mr-1.5 size-3.5" /> Create guide
               </Button>
+              <InboxHide table="search_misses" term={a.q} hidden={showHidden} reload={load} />
               <Confirm title={`Delete all missed searches for "${a.q}"?`} onConfirm={async () => {
                 setError('');
                 try {

@@ -17,8 +17,8 @@ const T: Record<string, { order: string; key: string; fields: string[]; can: Met
     order: 'updated_at.desc', key: 'slug', can: ['post', 'patch', 'delete'], cols: 'slug,title', noun: 'guide', label: (r) => `"${r.title}"`,
     fields: ['slug', 'title', 'category', 'summary', 'steps', 'mistakes', 'images', 'source_title', 'source_owner', 'source_url', 'last_verified', 'published', 'publish_at', 'key_facts', 'troubleshooting', 'related', 'valid_until', 'status_override'],
   },
-  reports: { order: 'created_at.desc', key: 'id', fields: ['resolved'], can: ['patch', 'delete'], cols: 'id,guide_slug,type', noun: 'report', label: (r) => (r.type === 'general' ? '(general feedback)' : `on ${r.guide_slug}`) },
-  search_misses: { order: 'created_at.desc', key: 'id', fields: [], can: ['delete'], cols: 'id', noun: 'missed search', label: () => '' },
+  reports: { order: 'created_at.desc', key: 'id', fields: ['resolved', 'hidden'], can: ['patch', 'delete'], cols: 'id,guide_slug,type', noun: 'report', label: (r) => (r.type === 'general' ? '(general feedback)' : `on ${r.guide_slug}`) },
+  search_misses: { order: 'created_at.desc', key: 'id', fields: ['hidden'], can: ['patch', 'delete'], cols: 'id', noun: 'missed search', label: () => '' },
   announcements: { order: 'created_at.desc', key: 'id', fields: ['id', 'title', 'body', 'source_url', 'active', 'publish_at', 'recommended_guides'], can: ['post', 'patch', 'delete'], cols: 'id,title', noun: 'update', label: (r) => `"${r.title}"` },
   audit_log: { order: 'created_at.desc', key: 'id', fields: [], can: [], limit: 200, cols: 'id', noun: 'entry', label: () => '' },
 };
@@ -134,7 +134,14 @@ export const PATCH = adminWrite<P>(async ({ req, params }) => {
   const cfg = T[table];
   if (!cfg) return no('Not available.', 503);
   if (!cfg.can.includes('patch')) return no('Not allowed.', 400);
-  const { id, ...rest } = await req.json().catch(() => ({}));
+  const { id, term, ...rest } = await req.json().catch(() => ({}));
+  if ('hidden' in rest && typeof rest.hidden !== 'boolean') return no('Hidden must be true or false.', 400);
+  if (table === 'search_misses' && typeof term === 'string' && term.trim()) {
+    if (typeof rest.hidden !== 'boolean') return no('Hidden must be true or false.', 400);
+    const result = await sb(`search_misses?q=eq.${enc(term)}`, { method: 'PATCH', body: JSON.stringify({ hidden: rest.hidden }) });
+    if (!result.ok) return no('Could not change visibility. Run the latest supabase.sql.', 400);
+    return { response: Response.json({ ok: true }), audit: { action: 'update', table, target: term, summary: `${rest.hidden ? 'Hid' : 'Restored'} missed searches for "${term}"` } };
+  }
   const visibilityField = table === 'guides' ? 'published' : table === 'announcements' ? 'active' : null;
   const patch = pick(rest, visibilityField ? [visibilityField] : cfg.fields);
   if (visibilityField) {
@@ -152,6 +159,7 @@ export const PATCH = adminWrite<P>(async ({ req, params }) => {
   const label = cfg.label(row);
   let entry: AuditEntry;
   if (table === 'comments') entry = { action: 'approve', table, target: String(id), summary: `${patch.approved ? 'Approved' : 'Hid'} comment ${label}` };
+  else if ('hidden' in patch) entry = { action: 'update', table, target: String(id), summary: `${patch.hidden ? 'Hid' : 'Restored'} ${cfg.noun} ${label}` };
   else if (table === 'reports') entry = { action: 'update', table, target: String(id), summary: `Marked report ${label} as ${patch.resolved ? 'resolved' : 'open'}` };
   else entry = { action: 'update', table, target: String(id), summary: `${visibilityField && patch[visibilityField] ? 'Showed' : 'Hid'} ${cfg.noun} ${label}` };
   return { response: Response.json({ ok: true }), audit: entry };
@@ -161,6 +169,12 @@ export const DELETE = adminWrite<P>(async ({ req, params }) => {
   const { table } = params;
   const cfg = T[table];
   if (!cfg) return no('Not available.', 503);
+  if (table === 'audit_log') {
+    if (new URL(req.url).searchParams.get('key') !== '*') return no('Use Clear all history.', 400);
+    const r = await sb('audit_log?id=not.is.null', { method: 'DELETE' });
+    if (!r.ok) return no('Could not clear history.', 500);
+    return { response: Response.json({ ok: true }), audit: { action: 'delete', table, target: '*', summary: 'Cleared all previous admin history' } };
+  }
   if (!cfg.can.includes('delete')) return no('Not allowed.', 400);
   const term = new URL(req.url).searchParams.get('term');
   if (table === 'search_misses' && term !== null) {
