@@ -11,7 +11,7 @@ export default function PrivacyPage() {
     <InfoSections>
       <InfoSection title="Comments, replies and feedback">
         <p>We store the messages you submit. Approved comments and replies appear publicly without a student name. Reports and feedback are not published.</p>
-        <p>Comment text is sent to Groq AI for safety screening before publication. Do not include passwords, contact details or other private information.</p>
+        <p>Comments are screened automatically before they appear. The text you submit is sent to a third-party screening service for that check, and nothing else about you is sent with it. Do not include passwords, contact details or other private information.</p>
       </InfoSection>
       <InfoSection title="Keeping spam out">
         <p>We store a salted hash of your IP address with submissions and notification subscriptions to limit abuse. We also record searches that find no guide so we can improve the library.</p>
