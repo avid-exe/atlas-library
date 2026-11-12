@@ -2,6 +2,25 @@ import test from 'node:test';
 import { visibleComments } from '../lib/comments.ts';
 import { parseGuideSuggestion } from '../lib/guide-suggestions.ts';
 import assert from 'node:assert/strict';
+import { liveResponse } from '../lib/live-response.ts';
+
+test('public live reads share a bounded CDN cache without browser freshness or stale serving', async () => {
+  const response = liveResponse({ version: 'new-revision' });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { version: 'new-revision' });
+  assert.equal(response.headers.get('Cache-Control'), 'public, max-age=0, must-revalidate');
+  assert.equal(response.headers.get('Vercel-CDN-Cache-Control'), 'public, s-maxage=5, must-revalidate');
+  assert.equal(response.headers.has('Set-Cookie'), false);
+});
+
+test('live read errors never enter the shared cache', async () => {
+  for (const status of [400, 401, 403, 429, 500, 503]) {
+    const response = liveResponse({ error: 'Unavailable' }, status);
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    assert.equal(response.headers.get('Vercel-CDN-Cache-Control'), 'no-store');
+  }
+});
 
 test('guide suggestions require bounded text and evidence present in the steps', () => {
   const steps = 'Open the student portal. Bring your admission letter to the office.';

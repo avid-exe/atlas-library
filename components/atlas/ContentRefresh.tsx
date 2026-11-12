@@ -18,7 +18,8 @@ export function ContentRefresh() {
       controller = new AbortController();
       const timeout = setTimeout(() => controller?.abort(), 7000);
       try {
-        const r = await fetch('/api/content-version', { cache: 'no-store', signal: controller.signal });
+        // Anonymous requests can share the short CDN cache across visitors.
+        const r = await fetch('/api/content-version', { credentials: 'omit', signal: controller.signal });
         if (!r.ok) return;
         const data = await r.json();
         if (stopped || typeof data.version !== 'string') return;

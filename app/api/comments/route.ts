@@ -2,6 +2,7 @@ import { createHash } from 'crypto';
 import { getGuides } from '@/lib/db';
 import { moderate } from '@/lib/moderate';
 import { visibleComments } from '@/lib/comments';
+import { liveResponse } from '@/lib/live-response';
 
 const URL_ = process.env.SUPABASE_URL;
 const KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -11,15 +12,20 @@ const bad = (error: string, status = 400) => Response.json({ error }, { status }
 const LIMIT = Number(process.env.COMMENT_LIMIT) || 10;
 const WINDOW_MIN = Number(process.env.COMMENT_WINDOW_MINUTES) || 10;
 export async function GET(req: Request) {
-  if (!URL_ || !KEY) return off();
+  if (!URL_ || !KEY) return liveResponse({ error: 'not_configured' }, 503);
   const slug = new URL(req.url).searchParams.get('slug') ?? '';
-  const r = await fetch(
-    `${URL_}/rest/v1/comments?guide_slug=eq.${encodeURIComponent(slug)}&approved=eq.true&select=id,body,created_at,parent_id,is_admin&order=created_at.asc&limit=1000`,
-    { headers: hdr(), cache: 'no-store' },
-  );
-  if (!r.ok) return bad('Could not load comments. Please try again.', 503);
-  const rows = await r.json() as { id: string; parent_id: string | null }[];
-  return Response.json(visibleComments(rows));
+  if (!slug || slug.length > 200) return liveResponse({ error: 'Invalid guide.' }, 400);
+  try {
+    const r = await fetch(
+      `${URL_}/rest/v1/comments?guide_slug=eq.${encodeURIComponent(slug)}&approved=eq.true&select=id,body,created_at,parent_id,is_admin&order=created_at.asc&limit=1000`,
+      { headers: hdr(), cache: 'no-store', signal: AbortSignal.timeout(5000) },
+    );
+    if (!r.ok) return liveResponse({ error: 'Could not load comments. Please try again.' }, 503);
+    const rows = await r.json() as { id: string; parent_id: string | null }[];
+    return liveResponse(visibleComments(rows));
+  } catch {
+    return liveResponse({ error: 'Could not load comments. Please try again.' }, 503);
+  }
 }
 
 export async function POST(req: Request) {

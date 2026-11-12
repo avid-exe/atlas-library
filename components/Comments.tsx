@@ -23,7 +23,7 @@ export default function Comments({ slug }: { slug: string }) {
       if (loading || document.visibilityState !== 'visible' || !navigator.onLine) return;
       loading = true;
       try {
-        const r = await fetch('/api/comments?slug=' + encodeURIComponent(slug), { cache: 'no-store', signal: controller.signal });
+        const r = await fetch('/api/comments?slug=' + encodeURIComponent(slug), { credentials: 'omit', signal: controller.signal });
         if (r.ok && !stopped) { setList(await r.json()); setOff(false); }
       } catch {} finally { loading = false; }
     }
@@ -49,7 +49,7 @@ export default function Comments({ slug }: { slug: string }) {
     if (!r.ok) return setNote({ text: j.error || 'Something went wrong.', error: true });
 
     if (!j.pending) {
-      const refreshed = await fetch('/api/comments?slug=' + encodeURIComponent(slug));
+      const refreshed = await fetch('/api/comments?slug=' + encodeURIComponent(slug), { credentials: 'omit' });
       if (refreshed.ok) setList(await refreshed.json());
     }
     setText('');
