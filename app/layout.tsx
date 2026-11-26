@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from 'next';
 import { OfflineBanner } from '@/components/atlas/OfflineBanner';
 import { PushPrompt } from '@/components/atlas/PushPrompt';
 import { PwaRegister } from '@/components/atlas/PwaRegister';
+import { CommunityPrompt } from '@/components/atlas/CommunityPrompt';
 
 export const metadata: Metadata = {
   metadataBase: process.env.NEXT_PUBLIC_SITE_URL ? new URL(process.env.NEXT_PUBLIC_SITE_URL) : undefined,
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {children}
         <OfflineBanner />
         <PushPrompt />
+        <CommunityPrompt />
         <PwaRegister />
       </body>
     </html>
