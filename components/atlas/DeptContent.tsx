@@ -69,9 +69,7 @@ function AnnouncementCard({ update, label, heading: Heading, compact = false, cl
         </a>
       )}
       {!!update.recommended.length && (
-        <div className={cn('relative z-10', compact && 'pt-4')}>
-          <RecommendedGuides guides={update.recommended} compact={compact} className={compact ? 'mt-0' : undefined} />
-        </div>
+        <RecommendedGuides guides={update.recommended} className="relative z-10" />
       )}
     </article>
   );
