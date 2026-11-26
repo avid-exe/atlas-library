@@ -42,12 +42,13 @@ type AnnouncementCardProps = {
   heading: 'h2' | 'h3';
   compact?: boolean;
   className?: string;
+  href?: string;
 };
 
 // The overlay link keeps the whole card clickable without nesting anchors around the guide links.
-function AnnouncementCard({ update, label, heading: Heading, compact = false, className }: AnnouncementCardProps) {
+function AnnouncementCard({ update, label, heading: Heading, compact = false, className, href: hrefProp }: AnnouncementCardProps) {
   const router = useRouter();
-  const href = updateHref(update);
+  const href = hrefProp ?? updateHref(update);
   return (
     <article
       onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) router.push(href); }}
@@ -59,8 +60,8 @@ function AnnouncementCard({ update, label, heading: Heading, compact = false, cl
           <p className="text-xs text-muted-foreground">{fmt(update.created_at.slice(0, 10))}</p>
           {label && <NeutralBadge>{label}</NeutralBadge>}
         </div>
-        <Heading className={cn('mt-1 break-words', compact ? 'font-medium' : 'font-semibold')}>{update.title}</Heading>
-        <p className={cn('whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground', compact ? 'mt-1' : 'mt-1.5')}>{update.body}</p>
+        <Heading className={cn('mt-1 break-words', compact ? 'line-clamp-2 font-medium' : 'font-semibold')}>{update.title}</Heading>
+        <p className={cn('whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground', compact ? 'mt-1 line-clamp-4' : 'mt-1.5')}>{update.body}</p>
       </div>
       {!compact && update.source_url && (
         <a href={update.source_url} target="_blank" rel="noreferrer" className="relative z-10 mt-3 inline-flex items-center gap-1 text-sm text-link underline underline-offset-4 hover:no-underline">
@@ -69,7 +70,7 @@ function AnnouncementCard({ update, label, heading: Heading, compact = false, cl
       )}
       {!!update.recommended.length && (
         <div className={cn('relative z-10', compact && 'mt-auto pt-4')}>
-          <RecommendedGuides guides={update.recommended} className={compact ? 'mt-0' : undefined} />
+          <RecommendedGuides guides={update.recommended} compact={compact} className={compact ? 'mt-0' : undefined} />
         </div>
       )}
     </article>
@@ -124,7 +125,8 @@ export function RecentUpdates({ updates }: { updates: UpdateItem[] }) {
             label={matchLabel(matchOf(u, choice))}
             heading="h3"
             compact
-            className="h-full"
+            href={`/updates/${u.id}`}
+            className="h-[300px] overflow-hidden"
           />
         ))}
       </div>
