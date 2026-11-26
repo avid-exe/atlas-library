@@ -29,20 +29,20 @@ export const writeTopics = (t: Topics) => { try { localStorage.setItem(TOPIC_KEY
 export const topicList = (t: Topics) => (['urgent', 'guides'] as const).filter((k) => t[k]);
 
 // Send the device's push address with its topic choices only.
-export function saveSubscription(sub: PushSubscription, topics: Topics, choice: Choice) {
+export function saveSubscription(sub: PushSubscription, topics: Topics, choice: Choice, turnstileToken = '') {
   return fetch('/api/push/subscribe', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ subscription: sub.toJSON(), topics: topicList(topics) }),
+    body: JSON.stringify({ subscription: sub.toJSON(), topics: topicList(topics), turnstileToken }),
   });
 }
 
 // Asks the browser for permission (call this only after the student pressed a button), then subscribes this device.
-export async function subscribeDevice(topics: Topics, choice: Choice): Promise<'granted' | 'denied' | 'dismissed'> {
+export async function subscribeDevice(topics: Topics, choice: Choice, turnstileToken = ''): Promise<'granted' | 'denied' | 'dismissed'> {
   const perm = await Notification.requestPermission();
   if (perm !== 'granted') return perm === 'denied' ? 'denied' : 'dismissed';
   const reg = await navigator.serviceWorker.ready;
   const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(VAPID_KEY) }));
-  const r = await saveSubscription(sub, topics, choice);
+  const r = await saveSubscription(sub, topics, choice, turnstileToken);
   if (!r.ok) { await sub.unsubscribe().catch(() => {}); throw new Error('save'); }
   return 'granted';
 }

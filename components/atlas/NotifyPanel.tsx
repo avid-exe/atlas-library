@@ -1,11 +1,12 @@
 'use client';
 import Link from 'next/link';
 import { Bell, BellOff } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { useChoice } from '@/lib/use-audience';
 import { SW_ON, VAPID_KEY as KEY, isIos, isStandalone, readTopics, saveSubscription, subscribeDevice, writeTopics, type Topics } from '@/lib/push-client';
 import { NeutralBadge, StatusBadge } from './StatusBadge';
+import { TurnstileWidget, resetTurnstile } from './TurnstileWidget';
 
 type State = 'checking' | 'unsupported' | 'ios-install' | 'dev' | 'blocked' | 'off' | 'on' | 'busy' | 'not-set-up';
 
@@ -73,6 +74,8 @@ export function NotifyPanel() {
   const [state, setState] = useState<State>('checking');
   const [topics, setTopics] = useState<Topics>({ urgent: true, guides: false });
   const [msg, setMsg] = useState('');
+  const [token, setToken] = useState('');
+  const synced = useRef('');
 
   const current = useCallback(async () => (await navigator.serviceWorker.ready).pushManager.getSubscription(), []);
 
@@ -88,21 +91,28 @@ export function NotifyPanel() {
     current().then((sub) => setState(sub && Notification.permission === 'granted' ? 'on' : 'off')).catch(() => setState('off'));
   }, [current]);
 
-  // Keep the stored topics in step with the student's choices.
+  // Keep the stored topics in step with the student's choices. A fresh Turnstile token is required,
+  // and the signature guard stops a widget refresh from re-saving the same choices.
   useEffect(() => {
-    if (state !== 'on') return;
-    current().then((sub) => sub && saveSubscription(sub, topics, choice)).catch(() => {});
-  }, [state, choice, topics, current]);
+    if (state !== 'on' || !token) return;
+    const sig = JSON.stringify({ choice, topics });
+    if (synced.current === sig) return;
+    synced.current = sig;
+    current().then((sub) => sub && saveSubscription(sub, topics, choice, token)).catch(() => { synced.current = ''; });
+  }, [state, choice, topics, token, current]);
 
   async function turnOn() {
     setMsg(''); setState('busy');
     try {
       // only ever asked after the student presses the switch
-      const result = await subscribeDevice(topics, choice);
+      const result = await subscribeDevice(topics, choice, token);
+      if (result === 'granted') synced.current = JSON.stringify({ choice, topics });
       setState(result === 'granted' ? 'on' : result === 'denied' ? 'blocked' : 'off');
     } catch {
       setState('off');
       setMsg('Could not turn on notifications. Please try again.');
+    } finally {
+      setToken(''); resetTurnstile();
     }
   }
 
@@ -115,6 +125,7 @@ export function NotifyPanel() {
         await sub.unsubscribe();
       }
       setState('off');
+      synced.current = '';
     } catch {
       setState('on');
       setMsg('Could not turn off notifications. Please try again.');
@@ -157,6 +168,7 @@ export function NotifyPanel() {
           {msg || note[state] || (state === 'on' ? 'You will get the alerts you choose below.' : state === 'off' ? 'Turn the switch on to ask your browser for permission.' : '')}
           {state === 'ios-install' && <> <Link href="/install" className="text-link underline underline-offset-4 hover:no-underline">How to install</Link>.</>}
         </p>
+        <TurnstileWidget action="push_subscribe" onVerify={setToken} />
         {state === 'blocked' && <BlockedHelp />}
       </section>
 

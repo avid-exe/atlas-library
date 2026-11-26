@@ -3,6 +3,7 @@ import { getGuides } from '@/lib/db';
 import { moderate } from '@/lib/moderate';
 import { visibleComments } from '@/lib/comments';
 import { liveResponse } from '@/lib/live-response';
+import { verifyTurnstile } from '@/lib/verify-turnstile';
 
 const URL_ = process.env.SUPABASE_URL;
 const KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -30,7 +31,10 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   if (!URL_ || !KEY) return off();
-  const { slug, body, website, parent_id } = await req.json().catch(() => ({}));
+  const data = await req.json().catch(() => ({}));
+  const ip = req.headers.get('x-real-ip') || (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || '';
+  if (!(await verifyTurnstile(String(data.turnstileToken ?? ''), ip))) return bad('Verification failed. Please reload and try again.', 403);
+  const { slug, body, website, parent_id } = data;
   if (website) return Response.json({ ok: true }); // honeypot: bots fill this, people never see it
   if (!(await getGuides()).some((g) => g.slug === slug)) return bad('Unknown guide.');
   const text = String(body ?? '').trim();

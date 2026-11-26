@@ -10,11 +10,13 @@ import type { St } from '@/lib/status';
 import { useChoice } from '@/lib/use-audience';
 import { Chip } from './Chip';
 import { GuideCard } from './GuideCard';
+import { TurnstileWidget, resetTurnstile } from './TurnstileWidget';
 
 export function GuidesBrowser({ guides, statuses, initialQ, initialCat }: { guides: Guide[]; statuses: Record<string, St>; initialQ: string; initialCat: string }) {
   const [q, setQ] = useState(initialQ);
   const [cat, setCat] = useState<string | null>(initialCat || null);
   const sent = useRef(new Set<string>());
+  const [token, setToken] = useState('');
   const choice = useChoice();
   // With a faculty or department chosen: guides for everyone plus that faculty's and department's. Otherwise everything.
   const visible = guides.filter((g) => visibleFor(g, choice));
@@ -37,17 +39,19 @@ export function GuidesBrowser({ guides, statuses, initialQ, initialCat }: { guid
   // Record searches that returned zero results (debounced)
   useEffect(() => {
     const t = term.toLowerCase();
-    if (list.length || t.length < 3 || sent.current.has(t)) return;
+    if (list.length || t.length < 3 || sent.current.has(t) || !token) return;
     const id = setTimeout(() => {
       sent.current.add(t);
       fetch('/api/search-miss', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ q: t }),
-      }).catch(() => {});
+        body: JSON.stringify({ q: t, turnstileToken: token }),
+      })
+        .then((r) => { if (r.ok) { setToken(''); resetTurnstile(); } })
+        .catch(() => {});
     }, 1500);
     return () => clearTimeout(id);
-  }, [term, list.length]);
+  }, [term, list.length, token]);
 
   const clearAll = () => {
     setQ('');
@@ -97,6 +101,8 @@ export function GuidesBrowser({ guides, statuses, initialQ, initialCat }: { guid
       <div className="mt-4 flex items-center justify-between text-xs text-muted-foreground">
         <span>{list.length} {list.length === 1 ? 'guide' : 'guides'} found</span>
       </div>
+
+      <TurnstileWidget action="search_miss" onVerify={setToken} />
 
       {list.length ? (
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

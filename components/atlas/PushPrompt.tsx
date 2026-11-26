@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { SW_ON, VAPID_KEY, isIos, isStandalone, readTopics, saveSubscription, subscribeDevice, writeTopics, type Topics } from '@/lib/push-client';
 import { ENGAGE_MS, PROMPT_KEY, VIEWS_KEY, canAsk, engaged, parseStored, skipPath, type PromptChoice } from '@/lib/push-prompt';
 import { getChoice } from '@/lib/use-audience';
+import { TurnstileWidget, resetTurnstile } from './TurnstileWidget';
 
 type Step = 'closed' | 'ask' | 'ios' | 'working' | 'topics' | 'blocked' | 'error';
 
@@ -32,6 +33,7 @@ export function PushPrompt() {
   const path = usePathname();
   const [step, setStep] = useState<Step>('closed');
   const [topics, setTopics] = useState<Topics>({ urgent: true, guides: false });
+  const [token, setToken] = useState('');
   const [ready, setReady] = useState(false);
   const [online, setOnline] = useState(true);
   const asked = useRef(false);
@@ -85,12 +87,14 @@ export function PushPrompt() {
   async function yes() {
     setStep('working');
     try {
-      const result = await subscribeDevice(topics, getChoice()); // the browser's own permission dialog opens here
+      const result = await subscribeDevice(topics, getChoice(), token); // the browser's own permission dialog opens here
       if (result === 'granted') { remember('yes'); setStep('topics'); }
       else if (result === 'denied') { remember('yes'); setStep('blocked'); }
       else { remember('later'); setStep('closed'); } // they dismissed the browser dialog
     } catch {
       setStep('error');
+    } finally {
+      setToken(''); resetTurnstile();
     }
   }
 
@@ -98,8 +102,9 @@ export function PushPrompt() {
     writeTopics(topics);
     try {
       const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
-      if (sub) await saveSubscription(sub, topics, getChoice());
+      if (sub) await saveSubscription(sub, topics, getChoice(), token);
     } catch {}
+    setToken(''); resetTurnstile();
     setStep('closed');
   }
 
@@ -139,6 +144,8 @@ export function PushPrompt() {
               {none && <p className="text-xs text-muted-foreground">Pick at least one, or turn notifications off on the Settings page.</p>}
             </div>
           )}
+
+          <TurnstileWidget action="push_subscribe" onVerify={setToken} />
 
           <div className="mt-4 flex flex-wrap gap-2">
             {step === 'ask' && (<>

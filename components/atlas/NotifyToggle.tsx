@@ -1,11 +1,12 @@
 'use client';
 import Link from 'next/link';
 import { Bell } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { useChoice } from '@/lib/use-audience';
 import { SW_ON, VAPID_KEY as KEY, isIos, isStandalone, readTopics, saveSubscription, subscribeDevice } from '@/lib/push-client';
 import { BlockedHelp } from './NotifyPanel';
+import { TurnstileWidget, resetTurnstile } from './TurnstileWidget';
 
 type State = 'checking' | 'unsupported' | 'ios-install' | 'dev' | 'denied' | 'off' | 'on' | 'busy';
 
@@ -15,6 +16,8 @@ export function NotifyToggle() {
   const choice = useChoice();
   const [state, setState] = useState<State>('checking');
   const [msg, setMsg] = useState('');
+  const [token, setToken] = useState('');
+  const synced = useRef('');
 
   const current = useCallback(async () => (await navigator.serviceWorker.ready).pushManager.getSubscription(), []);
 
@@ -30,10 +33,14 @@ export function NotifyToggle() {
   }, [current]);
 
   // Keep the stored faculty and department in step with the student's choice, so targeted notices reach the right people.
+  // Only save with a fresh Turnstile token, and skip duplicate saves when the widget refreshes.
   useEffect(() => {
-    if (state !== 'on') return;
-    current().then((sub) => sub && saveSubscription(sub, readTopics(), choice)).catch(() => {});
-  }, [state, choice, current]);
+    if (state !== 'on' || !token) return;
+    const sig = JSON.stringify({ choice, topics: readTopics() });
+    if (synced.current === sig) return;
+    synced.current = sig;
+    current().then((sub) => sub && saveSubscription(sub, readTopics(), choice, token)).catch(() => { synced.current = ''; });
+  }, [state, choice, token, current]);
 
   if (!KEY) return null;
 
@@ -41,11 +48,14 @@ export function NotifyToggle() {
     setMsg(''); setState('busy');
     try {
       // only ever asked after the student presses the switch
-      const result = await subscribeDevice(readTopics(), choice);
+      const result = await subscribeDevice(readTopics(), choice, token);
+      if (result === 'granted') synced.current = JSON.stringify({ choice, topics: readTopics() });
       setState(result === 'granted' ? 'on' : result === 'denied' ? 'denied' : 'off');
     } catch {
       setState('off');
       setMsg('Could not turn on notifications. Please try again.');
+    } finally {
+      setToken(''); resetTurnstile();
     }
   }
 
@@ -58,6 +68,7 @@ export function NotifyToggle() {
         await sub.unsubscribe();
       }
       setState('off');
+      synced.current = '';
     } catch {
       setState('on');
       setMsg('Could not turn off notifications. Please try again.');
@@ -101,6 +112,7 @@ export function NotifyToggle() {
           <span aria-hidden="true" className={cn('inline-block size-4 rounded-full transition-transform', on ? 'translate-x-6 bg-primary-foreground' : 'translate-x-1 bg-muted-foreground')} />
         </button>
       </div>
+      <TurnstileWidget action="push_subscribe" onVerify={setToken} />
       <p role="status" className="mt-3 min-h-5 text-sm text-muted-foreground">
         {msg || note[state]}
         {state === 'ios-install' && <> <Link href="/install" className="text-link underline underline-offset-4 hover:no-underline">How to install</Link>.</>}

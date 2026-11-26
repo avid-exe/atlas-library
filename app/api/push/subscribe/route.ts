@@ -2,6 +2,7 @@ import { dbOn, sb } from '@/lib/db';
 import { ipHash } from '@/lib/guard';
 import { cleanTopics, isPushEndpoint, parseSubscription, pushConfigured } from '@/lib/push';
 import { hit } from '@/lib/rate';
+import { verifyTurnstile } from '@/lib/verify-turnstile';
 
 export const runtime = 'nodejs';
 const bad = (error: string, status = 400) => Response.json({ error }, { status });
@@ -14,6 +15,8 @@ export async function POST(req: Request) {
   if (hit(`push:${h}`, 20, 10 * 60_000)) return bad('Too many requests. Please wait a few minutes.', 429);
 
   const body = await req.json().catch(() => ({}));
+  const ip = req.headers.get('x-real-ip') || (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || '';
+  if (!(await verifyTurnstile(String(body.turnstileToken ?? ''), ip))) return bad('Verification failed. Please reload and try again.', 403);
   const sub = parseSubscription(body.subscription);
   if (!sub) return bad('Invalid subscription.');
 
