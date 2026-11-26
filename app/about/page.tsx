@@ -18,7 +18,6 @@ export default function AboutPage() {
   return <PageShell narrow>
     <PageIntro title="About Atlas Library" intro="Clear steps for student life at UNILESA, with official sources close at hand." />
     <section aria-labelledby="who-for" className="mb-8">
-      <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">Who this is for</p>
       <h2 id="who-for" className="text-xl font-semibold leading-snug tracking-tight text-balance sm:text-2xl">Built for every UNILESA student</h2>
       <div className="mt-4 flex flex-col items-start gap-3 rounded-xl border border-border bg-card p-4 sm:flex-row sm:p-5">
         <UsersRound className="mt-0.5 size-5 shrink-0 text-foreground" aria-hidden="true" />

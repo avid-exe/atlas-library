@@ -25,7 +25,6 @@ export default async function Home() {
     <PageShell>
       <section className="hero-grid py-10 text-center sm:py-16">
         <div className="mx-auto max-w-3xl">
-        <p className="mb-5 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Your UNILESA student guide</p>
         <h1 className="text-3xl font-semibold leading-tight tracking-tight text-balance sm:text-5xl">Find what you need.<br /><span className="text-muted-foreground">Know where to start.</span></h1>
         <p className="mx-auto mt-5 max-w-lg text-base leading-relaxed text-muted-foreground">Clear guides for life at UNILESA, linked to official sources and labelled so you know how recently they were checked.</p>
         <form role="search" action="/guides" className="mx-auto mt-6 flex max-w-md items-center gap-1 rounded-xl border border-border bg-card p-1 shadow-sm focus-within:border-ring focus-within:ring-1 focus-within:ring-ring">
@@ -41,7 +40,6 @@ export default async function Home() {
       </section>
 
       <section className="mt-4 border-t border-border pt-8 sm:pt-10" aria-labelledby="cats">
-        <p className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">Start here</p>
         <h2 id="cats" className="text-2xl font-semibold tracking-tight">Where students go most</h2>
         <CategoryGrid items={guides.map((g) => ({ category: g.category, audience_faculties: g.audience_faculties ?? [], audience_departments: g.audience_departments ?? [] }))} />
       </section>

@@ -9,5 +9,5 @@ export function NotifySettingsLink() {
   const [blocked, setBlocked] = useState(false);
   useEffect(() => { setBlocked('Notification' in window && Notification.permission === 'denied'); }, []);
   if (blocked) return <BlockedHelp />;
-  return <Link href="/notifications" className="text-link underline underline-offset-4 hover:no-underline">Go to notification settings</Link>;
+  return <Link href="/settings" className="text-link underline underline-offset-4 hover:no-underline">Go to notification settings</Link>;
 }

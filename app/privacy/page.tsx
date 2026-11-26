@@ -20,7 +20,7 @@ export default function PrivacyPage() {
         <p>Your browser remembers your theme, notification preferences and prompt choices. Public pages and assets may be saved for offline reading. Clear the site’s browser data to remove these.</p>
       </InfoSection>
       <InfoSection title="Optional notifications" id="notifications">
-        <p>If you enable notifications, we store your device’s push address, delivery keys and chosen topics. Turn them off on the <Link href="/notifications">Notifications page</Link> to delete the subscription.</p>
+        <p>If you enable notifications, we store your device’s push address, delivery keys and chosen topics. Turn them off on the <Link href="/settings">Settings page</Link> to delete the subscription.</p>
       </InfoSection>
       <InfoSection title="Questions or removal requests">
         <p>Use <Link href="/feedback">Feedback</Link> to raise a privacy concern or request removal of a comment. Include the guide and the comment text so we can find it.</p>

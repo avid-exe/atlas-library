@@ -222,6 +222,7 @@ test('the push soft prompt asks once, snoozes for 14 days and respects "no thank
   assert.equal(engaged(1, 20_000), true);
   assert.equal(skipPath('/admin'), true);
   assert.equal(skipPath('/notifications'), true);
+  assert.equal(skipPath('/settings'), true);
   assert.equal(skipPath('/install'), true);
   assert.equal(skipPath('/guides/course-registration'), false);
   assert.equal(skipPath('/'), false);

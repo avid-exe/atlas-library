@@ -28,4 +28,4 @@ export function canAsk(stored: Stored, now: number): boolean {
 export const engaged = (views: number, elapsedMs: number) => views >= ENGAGE_VIEWS || elapsedMs >= ENGAGE_MS;
 
 // Pages where the prompt would be out of place.
-export const skipPath = (path: string) => /^\/(admin|notifications|install|offline)(\/|$)/.test(path);
+export const skipPath = (path: string) => /^\/(admin|notifications|settings|install|offline)(\/|$)/.test(path);

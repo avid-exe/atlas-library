@@ -9,7 +9,7 @@ import { BlockedHelp } from './NotifyPanel';
 
 type State = 'checking' | 'unsupported' | 'ios-install' | 'dev' | 'denied' | 'off' | 'on' | 'busy';
 
-// Topic choices are made on /notifications and kept in localStorage. This switch re-sends the same choices, so
+// Topic choices are made on /settings and kept in localStorage. This switch re-sends the same choices, so
 // turning it on or changing faculty or department never resets them.
 export function NotifyToggle() {
   const choice = useChoice();
@@ -104,7 +104,7 @@ export function NotifyToggle() {
       <p role="status" className="mt-3 min-h-5 text-sm text-muted-foreground">
         {msg || note[state]}
         {state === 'ios-install' && <> <Link href="/install" className="text-link underline underline-offset-4 hover:no-underline">How to install</Link>.</>}
-        {state !== 'denied' && state !== 'checking' && <> <Link href="/notifications" className="text-link underline underline-offset-4 hover:no-underline">More notification settings</Link>.</>}
+        {state !== 'denied' && state !== 'checking' && <> <Link href="/settings" className="text-link underline underline-offset-4 hover:no-underline">More notification settings</Link>.</>}
       </p>
       {state === 'denied' && <BlockedHelp />}
     </section>

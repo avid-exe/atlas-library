@@ -1,27 +1,11 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronDown, Download, Moon, Sun } from 'lucide-react';
+import { ChevronDown, Download } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { LogoMark } from './LogoMark';
-
-function ThemeToggle() {
-  const [dark, setDark] = useState(false);
-  useEffect(() => setDark(document.documentElement.classList.contains('dark')), []);
-  const toggle = () => {
-    const next = !dark;
-    setDark(next);
-    document.documentElement.classList.toggle('dark', next);
-    try { localStorage.setItem('atlas-theme', next ? 'dark' : 'light'); } catch {}
-  };
-  return (
-    <Button variant="ghost" size="icon" onClick={toggle} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}>
-      {dark ? <Sun /> : <Moon />}
-    </Button>
-  );
-}
 
 type InstallPrompt = Event & { prompt: () => Promise<void> };
 
@@ -47,7 +31,7 @@ function InstallButton() {
 }
 
 const NAV = [['/guides', 'Guides'], ['/updates', 'Updates'], ['/sources', 'Sources']];
-const MORE = [['/notifications', 'Notifications'], ['/feedback', 'Feedback'], ['/about', 'About']];
+const MORE = [['/settings', 'Settings'], ['/feedback', 'Feedback'], ['/about', 'About']];
 
 // A small disclosure menu: Enter or Space opens it, Escape closes it and returns focus to the button,
 // and it also closes on outside click and when you go to another page.
@@ -101,7 +85,7 @@ export function SiteHeader() {
           ))}
           <MoreMenu path={path} />
         </nav>
-        <div className="ml-auto flex items-center gap-2 sm:ml-0"><InstallButton /><ThemeToggle /></div>
+        <div className="ml-auto flex items-center gap-2 sm:ml-0"><InstallButton /></div>
       </div>
     </header>
   );

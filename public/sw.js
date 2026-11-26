@@ -4,12 +4,12 @@
 //  - Never cached: /api/* and /admin.
 //  - Push notifications for urgent notices; tapping one opens /updates, or the recommended guide when an update has exactly one.
 // Bump VERSION whenever this file's caching rules change. Old caches are deleted on activate.
-const VERSION = 'atlas-v2';
+const VERSION = 'atlas-v3';
 const PAGES = `${VERSION}-pages`;
 const ASSETS = `${VERSION}-assets`;
 const IMAGES = `${VERSION}-images`;
 const LIMITS = { [PAGES]: 40, [ASSETS]: 80, [IMAGES]: 50 };
-const WARM = ['/', '/guides', '/updates', '/sources', '/notifications', '/about', '/feedback'];
+const WARM = ['/', '/guides', '/updates', '/sources', '/settings', '/about', '/feedback'];
 const OFFLINE = '/offline';
 const SLOW_MS = 6000; // with a saved copy available, give up on a slow network after this long
 

@@ -118,12 +118,12 @@ export function PushPrompt() {
         <div className="min-w-0 flex-1">
           <h2 id="pp-title" className="font-semibold leading-snug">{title}</h2>
           <div id="pp-body" className="mt-1 text-sm text-muted-foreground" aria-live="polite">
-            {step === 'ask' && <p>Get a short alert for urgent notices. Alerts for new guides will follow. You can change this any time on the <Link href="/notifications" className={link}>Notifications page</Link>.</p>}
-            {step === 'ios' && <p>On iPhone, notifications only work after you add Atlas Library to your Home Screen (iOS 16.4 or later). Tap Share, then Add to Home Screen, and open Atlas Library from there. You can change alerts any time on the <Link href="/notifications" className={link}>Notifications page</Link>.</p>}
+            {step === 'ask' && <p>Get a short alert for urgent notices. Alerts for new guides will follow. You can change this any time on the <Link href="/settings" className={link}>Settings page</Link>.</p>}
+            {step === 'ios' && <p>On iPhone, notifications only work after you add Atlas Library to your Home Screen (iOS 16.4 or later). Tap Share, then Add to Home Screen, and open Atlas Library from there. You can change alerts any time on the <Link href="/settings" className={link}>Settings page</Link>.</p>}
             {step === 'working' && <p>Waiting for your browser…</p>}
-            {step === 'topics' && <p>Choose what you want to hear about. You can change this any time on the <Link href="/notifications" className={link}>Notifications page</Link>.</p>}
-            {step === 'blocked' && <p>Your browser is blocking notifications for this site. Steps to allow them are on the <Link href="/notifications" className={link}>Notifications page</Link>.</p>}
-            {step === 'error' && <p>Something went wrong. You can try again on the <Link href="/notifications" className={link}>Notifications page</Link>.</p>}
+            {step === 'topics' && <p>Choose what you want to hear about. You can change this any time on the <Link href="/settings" className={link}>Settings page</Link>.</p>}
+            {step === 'blocked' && <p>Your browser is blocking notifications for this site. Steps to allow them are on the <Link href="/settings" className={link}>Settings page</Link>.</p>}
+            {step === 'error' && <p>Something went wrong. You can try again on the <Link href="/settings" className={link}>Settings page</Link>.</p>}
           </div>
 
           {step === 'topics' && (
@@ -136,7 +136,7 @@ export function PushPrompt() {
                 <Checkbox id="pp-guides" className="mt-0.5" checked={topics.guides} onCheckedChange={(v) => setTopics({ ...topics, guides: v === true })} aria-describedby="pp-guides-d" />
                 <Label htmlFor="pp-guides" className="font-normal">New guides <span id="pp-guides-d" className="block text-xs text-muted-foreground">Saved now. Alerts for new guides are not sent yet.</span></Label>
               </div>
-              {none && <p className="text-xs text-muted-foreground">Pick at least one, or turn notifications off on the Notifications page.</p>}
+              {none && <p className="text-xs text-muted-foreground">Pick at least one, or turn notifications off on the Settings page.</p>}
             </div>
           )}
 
