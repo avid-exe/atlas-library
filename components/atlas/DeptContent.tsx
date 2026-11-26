@@ -115,7 +115,7 @@ export function RecentUpdates({ updates }: { updates: UpdateItem[] }) {
         <h2 id="recent" className="text-xl font-semibold">Recent updates</h2>
         <Link href="/updates" className="inline-flex items-center gap-1 text-sm text-link underline underline-offset-4 hover:no-underline">View all updates <ArrowRight className="size-4" /></Link>
       </div>
-      <div className="mt-4 grid items-stretch gap-3 md:grid-cols-3">
+      <div className="mt-4 grid items-start gap-3 md:grid-cols-3">
         {list.map((u) => (
           <AnnouncementCard
             key={u.id}
@@ -124,7 +124,7 @@ export function RecentUpdates({ updates }: { updates: UpdateItem[] }) {
             heading="h3"
             compact
             href={`/updates/${u.id}`}
-            className="min-h-[350px] overflow-hidden"
+            className="min-h-[220px] overflow-hidden"
           />
         ))}
       </div>
