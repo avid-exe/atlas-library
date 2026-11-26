@@ -1,0 +1,115 @@
+'use client';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { Bell } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { cn } from '@/lib/utils';
+import { fmt } from '@/lib/status';
+import { NeutralBadge } from './StatusBadge';
+
+const READ_KEY = 'atlas:read_notifications';
+const CACHE_MS = 60_000;
+
+type Item = { id: string; title: string; created_at: string; kind: 'Guide' | 'Update'; href: string };
+let cache: { at: number; items: Item[] } | null = null;
+
+function readIds(): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(READ_KEY) ?? '[]');
+    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : [];
+  } catch { return []; }
+}
+
+function isItem(v: unknown): v is Item {
+  if (!v || typeof v !== 'object') return false;
+  const x = v as Partial<Item>;
+  return typeof x.id === 'string' && typeof x.title === 'string' && typeof x.created_at === 'string'
+    && (x.kind === 'Guide' || x.kind === 'Update') && typeof x.href === 'string' && x.href.startsWith('/');
+}
+
+// A small disclosure menu using the same styling and open/close behaviour as the header's More menu.
+export function NotificationBell() {
+  const path = usePathname();
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<Item[]>([]);
+  const [read, setRead] = useState<string[]>([]);
+  const wrap = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => setOpen(false), [path]);
+
+  useEffect(() => {
+    setRead(readIds());
+    if (cache && Date.now() - cache.at < CACHE_MS) { setItems(cache.items); return; }
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 7000);
+    void (async () => {
+      try {
+        const r = await fetch('/api/notifications', { credentials: 'omit', signal: controller.signal });
+        if (!r.ok) return;
+        const data = await r.json() as { items?: unknown };
+        const list = (Array.isArray(data.items) ? data.items : [])
+          .filter(isItem)
+          .sort((a, b) => b.created_at.localeCompare(a.created_at))
+          .slice(0, 8);
+        cache = { at: Date.now(), items: list };
+        setItems(list);
+      } catch { /* Keep the header usable when the connection drops. */ }
+      finally { clearTimeout(timeout); }
+    })();
+    return () => { controller.abort(); clearTimeout(timeout); };
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); button.current?.focus(); } };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [open]);
+
+  const markRead = (id: string) => {
+    setRead((prev) => {
+      const next = Array.from(new Set([...prev, id])).slice(-200);
+      try { localStorage.setItem(READ_KEY, JSON.stringify(next)); } catch {}
+      return next;
+    });
+    setOpen(false);
+  };
+  // Old reads used the raw announcement id; keep them valid for Update items.
+  const isRead = (id: string) => read.includes(id) || (id.startsWith('update:') && read.includes(id.slice(7)));
+  const unreadItems = items.filter((i) => !isRead(i.id));
+
+  return (
+    <div ref={wrap} className="relative">
+      <button
+        ref={button} type="button" aria-label="Notifications" aria-expanded={open} aria-controls="notifications-menu"
+        onClick={() => setOpen((o) => !o)}
+        className={cn('relative inline-flex items-center gap-1 rounded-lg px-2 py-2 text-sm sm:px-3 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground', open && 'bg-muted font-medium text-foreground')}
+      >
+        <Bell className="size-4" aria-hidden="true" />
+        {unreadItems.length > 0 && <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-destructive ring-2 ring-card" aria-hidden="true" />}
+      </button>
+      {open && (
+        <ul id="notifications-menu" className="no-scrollbar absolute right-0 z-50 mt-1 max-h-[min(24rem,70vh)] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-1 shadow-md">
+          {unreadItems.length ? unreadItems.map((item) => (
+            <li key={item.id}>
+              <Link href={item.href} onClick={() => markRead(item.id)} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-xs text-muted-foreground">{fmt(item.created_at.slice(0, 10))}</p>
+                  <NeutralBadge>{item.kind}</NeutralBadge>
+                </div>
+                <h3 className="mt-1 font-medium">{item.title}</h3>
+              </Link>
+            </li>
+          )) : (
+            <li className="px-3 py-2 text-sm text-muted-foreground">
+              {items.length ? "You're all caught up." : 'No updates yet.'}
+            </li>
+          )}
+        </ul>
+      )}
+    </div>
+  );
+}

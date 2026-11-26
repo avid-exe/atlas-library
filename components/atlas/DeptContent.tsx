@@ -1,10 +1,12 @@
 'use client';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ArrowRight, ExternalLink, Landmark, GraduationCap, ClipboardCheck, HeartHandshake, BadgeCheck, House, Megaphone, Wallet, BookOpen, Compass, type LucideIcon } from 'lucide-react';
 import type { Update } from '@/lib/db';
 import { audienceFirst, matchLabel, matchOf, visibleFor, type Audience } from '@/lib/audience';
 import type { WithRecommended } from '@/lib/recommend';
 import { fmt } from '@/lib/status';
+import { cn } from '@/lib/utils';
 import { useChoice } from '@/lib/use-audience';
 import { RecommendedGuides } from './RecommendedGuides';
 import { NeutralBadge } from './StatusBadge';
@@ -29,6 +31,49 @@ function categoryStyle(name: string) {
     icon: BookOpen,
     description: `Explore guides and official sources for ${name.toLowerCase()}.`,
   };
+}
+
+// One published recommended guide opens that guide. Anything else opens the full update.
+const updateHref = (u: UpdateItem) => (u.recommended.length === 1 ? `/guides/${u.recommended[0].slug}` : `/updates/${u.id}`);
+
+type AnnouncementCardProps = {
+  update: UpdateItem;
+  label: string | null;
+  heading: 'h2' | 'h3';
+  compact?: boolean;
+  className?: string;
+};
+
+// The overlay link keeps the whole card clickable without nesting anchors around the guide links.
+function AnnouncementCard({ update, label, heading: Heading, compact = false, className }: AnnouncementCardProps) {
+  const router = useRouter();
+  const href = updateHref(update);
+  return (
+    <article
+      onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) router.push(href); }}
+      className={cn('hover-lift relative flex min-w-0 cursor-pointer flex-col rounded-xl border border-border bg-card p-5', className)}
+    >
+      <Link href={href} aria-label={`Open ${update.title}`} className="absolute inset-0 rounded-xl" />
+      <div className="relative z-10 min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-xs text-muted-foreground">{fmt(update.created_at.slice(0, 10))}</p>
+          {label && <NeutralBadge>{label}</NeutralBadge>}
+        </div>
+        <Heading className={cn('mt-1 break-words', compact ? 'font-medium' : 'font-semibold')}>{update.title}</Heading>
+        <p className={cn('whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground', compact ? 'mt-1' : 'mt-1.5')}>{update.body}</p>
+      </div>
+      {!compact && update.source_url && (
+        <a href={update.source_url} target="_blank" rel="noreferrer" className="relative z-10 mt-3 inline-flex items-center gap-1 text-sm text-link underline underline-offset-4 hover:no-underline">
+          Open official source <ExternalLink className="size-3.5" />
+        </a>
+      )}
+      {!!update.recommended.length && (
+        <div className={cn('relative z-10', compact && 'mt-auto pt-4')}>
+          <RecommendedGuides guides={update.recommended} className={compact ? 'mt-0' : undefined} />
+        </div>
+      )}
+    </article>
+  );
 }
 
 // Home page "Where students go most": counts follow the student's faculty and department.
@@ -71,21 +116,17 @@ export function RecentUpdates({ updates }: { updates: UpdateItem[] }) {
         <h2 id="recent" className="text-xl font-semibold">Recent updates</h2>
         <Link href="/updates" className="inline-flex items-center gap-1 text-sm text-link underline underline-offset-4 hover:no-underline">View all updates <ArrowRight className="size-4" /></Link>
       </div>
-      <div className="mt-4 grid gap-3 md:grid-cols-3">
-        {list.map((u) => {
-          const label = matchLabel(matchOf(u, choice));
-          return (
-            <article key={u.id} className="hover-lift rounded-xl border border-border bg-card p-5">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-xs text-muted-foreground">{fmt(u.created_at.slice(0, 10))}</p>
-                {label && <NeutralBadge>{label}</NeutralBadge>}
-              </div>
-              <h3 className="mt-1 font-medium">{u.title}</h3>
-              <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{u.body}</p>
-              <RecommendedGuides guides={u.recommended} />
-            </article>
-          );
-        })}
+      <div className="mt-4 grid items-stretch gap-3 md:grid-cols-3">
+        {list.map((u) => (
+          <AnnouncementCard
+            key={u.id}
+            update={u}
+            label={matchLabel(matchOf(u, choice))}
+            heading="h3"
+            compact
+            className="h-full"
+          />
+        ))}
       </div>
     </section>
   );
@@ -97,23 +138,11 @@ export function UpdatesList({ updates }: { updates: UpdateItem[] }) {
   if (!list.length) return <p className="text-muted-foreground">{updates.length && (choice.faculty || choice.department) ? 'No updates for your faculty or department yet.' : 'No updates yet.'}</p>;
   return (
     <ul className="space-y-3">
-      {list.map((u) => {
-        const label = matchLabel(matchOf(u, choice));
-        return (
-          <li key={u.id} className="hover-lift rounded-xl border border-border bg-card p-5">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-xs text-muted-foreground">{fmt(u.created_at.slice(0, 10))}</p>
-              {label && <NeutralBadge>{label}</NeutralBadge>}
-            </div>
-            <h2 className="mt-1 font-semibold">{u.title}</h2>
-            <p className="mt-1.5 whitespace-pre-wrap text-sm text-muted-foreground">{u.body}</p>
-            {u.source_url && (
-              <a href={u.source_url} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1 text-sm text-link underline underline-offset-4 hover:no-underline">Open official source <ExternalLink className="size-3.5" /></a>
-            )}
-            <RecommendedGuides guides={u.recommended} />
-          </li>
-        );
-      })}
+      {list.map((u) => (
+        <li key={u.id}>
+          <AnnouncementCard update={u} label={matchLabel(matchOf(u, choice))} heading="h2" />
+        </li>
+      ))}
     </ul>
   );
 }

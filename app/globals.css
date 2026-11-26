@@ -158,6 +158,13 @@
   &:hover, &:focus-within { transform: translateY(-2px); border-color: var(--ring); }
 }
 
+/* Keep the notification menu scrollable without showing a scrollbar. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  &::-webkit-scrollbar { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }
   .hover-lift:hover, .hover-lift:focus-within { transform: none; }

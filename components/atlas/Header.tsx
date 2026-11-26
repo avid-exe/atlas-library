@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { LogoMark } from './LogoMark';
+import { NotificationBell } from './NotificationBell';
 
 type InstallPrompt = Event & { prompt: () => Promise<void> };
 
@@ -85,7 +86,7 @@ export function SiteHeader() {
           ))}
           <MoreMenu path={path} />
         </nav>
-        <div className="ml-auto flex items-center gap-2 sm:ml-0"><InstallButton /></div>
+        <div className="ml-auto flex items-center gap-2 sm:ml-0"><NotificationBell /><InstallButton /></div>
       </div>
     </header>
   );
