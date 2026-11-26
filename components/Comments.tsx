@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { fmt } from '@/lib/status';
-import { TurnstileWidget, resetTurnstile } from '@/components/atlas/TurnstileWidget';
+import { TurnstileWidget } from '@/components/atlas/TurnstileWidget';
+import { clearTurnstileToken, getTurnstileToken } from '@/lib/turnstile-token';
 
 type C = { id: string; body: string; created_at: string; parent_id: string | null; is_admin: boolean };
 
@@ -15,7 +16,6 @@ export default function Comments({ slug }: { slug: string }) {
   const [off, setOff] = useState(false);
   const [busy, setBusy] = useState(false);
   const [replyTo, setReplyTo] = useState<C | null>(null);
-  const [token, setToken] = useState('');
   const composer = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -45,18 +45,19 @@ export default function Comments({ slug }: { slug: string }) {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!text.trim()) return setNote({ text: 'Write a comment first.', error: true });
-    if (!token) return setNote({ text: 'Please wait for verification to finish.', error: true });
+    const turnstileToken = getTurnstileToken();
+    if (!turnstileToken) return setNote({ text: 'Please wait for verification to finish.', error: true });
     setBusy(true);
     setNote(null);
     try {
     const r = await fetch('/api/comments', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ slug, body: text, website: trap, parent_id: replyTo?.id, turnstileToken: token }),
+      body: JSON.stringify({ slug, body: text, website: trap, parent_id: replyTo?.id, turnstileToken }),
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) {
-      setToken(''); resetTurnstile();
+      clearTurnstileToken();
       return setNote({ text: j.error || 'Something went wrong.', error: true });
     }
 
@@ -64,7 +65,7 @@ export default function Comments({ slug }: { slug: string }) {
       const refreshed = await fetch('/api/comments?slug=' + encodeURIComponent(slug), { credentials: 'omit' });
       if (refreshed.ok) setList(await refreshed.json());
     }
-    setToken(''); resetTurnstile();
+    clearTurnstileToken();
     setText('');
     setReplyTo(null);
     setNote({
@@ -121,7 +122,7 @@ export default function Comments({ slug }: { slug: string }) {
           aria-hidden="true"
           className="absolute -left-[9999px]"
         />
-        <TurnstileWidget action="comment" onVerify={setToken} />
+        <TurnstileWidget action="comment" />
         <Button type="submit" disabled={busy || !text.trim()}>
           {busy ? 'Posting…' : replyTo ? 'Reply anonymously' : 'Post anonymously'}
         </Button>

@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { Check, Copy, Flag, Printer, Share2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { TurnstileWidget, resetTurnstile } from './TurnstileWidget';
+import { TurnstileWidget } from './TurnstileWidget';
+import { clearTurnstileToken, getTurnstileToken } from '@/lib/turnstile-token';
 
 const KINDS = [
   ['outdated', 'Outdated information'],
@@ -28,7 +29,6 @@ export function GuideActions({
   const [trap, setTrap] = useState('');
   const [msg, setMsg] = useState<{ text: string; error?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [token, setToken] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedSteps, setCopiedSteps] = useState(false);
   const [hasNativeShare, setHasNativeShare] = useState(false);
@@ -85,24 +85,25 @@ export function GuideActions({
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
-    if (!token) return setMsg({ text: 'Please wait for verification to finish.', error: true });
+    const turnstileToken = getTurnstileToken();
+    if (!turnstileToken) return setMsg({ text: 'Please wait for verification to finish.', error: true });
     setBusy(true);
     setMsg(null);
     const r = await fetch('/api/reports', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ slug, kind, note, website: trap, turnstileToken: token }),
+      body: JSON.stringify({ slug, kind, note, website: trap, turnstileToken }),
     });
     const j = await r.json().catch(() => ({}));
     setBusy(false);
     if (!r.ok) {
-      setToken(''); resetTurnstile();
+      clearTurnstileToken();
       return setMsg({
         text: j.error === 'not_configured' ? 'Reporting is not set up yet.' : j.error || 'Something went wrong.',
         error: true,
       });
     }
-    setToken(''); resetTurnstile();
+    clearTurnstileToken();
     setNote('');
     setMsg({ text: 'Thank you. The editorial team will verify and update this guide.' });
   }
@@ -179,7 +180,7 @@ export function GuideActions({
             aria-hidden="true"
             className="absolute -left-[9999px]"
           />
-          <TurnstileWidget action="report_issue" onVerify={setToken} />
+          <TurnstileWidget action="report_issue" />
           <div className="flex items-center gap-3">
             <Button type="submit" size="sm" disabled={busy}>
               {busy ? 'Sending…' : 'Submit report'}

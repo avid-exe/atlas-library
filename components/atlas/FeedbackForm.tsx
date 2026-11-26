@@ -6,7 +6,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { FEEDBACK_MAX, FEEDBACK_PAGE_MAX, FEEDBACK_TYPES } from '@/lib/feedback';
-import { TurnstileWidget, resetTurnstile } from './TurnstileWidget';
+import { TurnstileWidget } from './TurnstileWidget';
+import { clearTurnstileToken, getTurnstileToken } from '@/lib/turnstile-token';
 
 // General site feedback. Safeguards match the comment box: hidden honeypot field, character cap, and the server
 // rejects links, phone numbers and emails and limits how often one person can send.
@@ -18,26 +19,26 @@ export function FeedbackForm({ initialPage = '' }: { initialPage?: string }) {
   const [trap, setTrap] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; error?: boolean } | null>(null);
-  const [token, setToken] = useState('');
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!kind) return setNote({ text: 'Choose what kind of feedback this is.', error: true });
     if (!message.trim()) return setNote({ text: 'Write a short message first.', error: true });
-    if (!token) return setNote({ text: 'Please wait for verification to finish.', error: true });
+    const turnstileToken = getTurnstileToken();
+    if (!turnstileToken) return setNote({ text: 'Please wait for verification to finish.', error: true });
     setBusy(true); setNote(null);
     const r = await fetch('/api/feedback', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind, message, page, website: trap, turnstileToken: token }),
+      body: JSON.stringify({ kind, message, page, website: trap, turnstileToken }),
     }).catch(() => null);
     const j = r ? await r.json().catch(() => ({})) : {};
     setBusy(false);
     if (!r) return setNote({ text: 'You seem to be offline. Try again when you are back online.', error: true });
     if (!r.ok) {
-      setToken(''); resetTurnstile();
+      clearTurnstileToken();
       return setNote({ text: j.error === 'not_configured' ? 'Feedback is not set up yet.' : j.error || 'Something went wrong.', error: true });
     }
-    setToken(''); resetTurnstile();
+    clearTurnstileToken();
     setKind(''); setMessage(''); setPage('');
     setNote({ text: 'Thank you. Your feedback was sent to the editors.' });
   }
@@ -72,7 +73,7 @@ export function FeedbackForm({ initialPage = '' }: { initialPage?: string }) {
         <p id="fb-page-hint" className="text-xs text-muted-foreground">A page name or path, not a web address.</p>
       </div>
 
-      <TurnstileWidget action="feedback" onVerify={setToken} />
+      <TurnstileWidget action="feedback" />
       <input value={trap} onChange={(e) => setTrap(e.target.value)} name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="absolute -left-[9999px]" />
 
       <div className="flex flex-wrap items-center gap-3">

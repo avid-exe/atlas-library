@@ -6,7 +6,8 @@ import { cn } from '@/lib/utils';
 import { useChoice } from '@/lib/use-audience';
 import { SW_ON, VAPID_KEY as KEY, isIos, isStandalone, readTopics, saveSubscription, subscribeDevice } from '@/lib/push-client';
 import { BlockedHelp } from './NotifyPanel';
-import { TurnstileWidget, resetTurnstile } from './TurnstileWidget';
+import { TurnstileWidget } from './TurnstileWidget';
+import { clearTurnstileToken, useTurnstileToken } from '@/lib/turnstile-token';
 
 type State = 'checking' | 'unsupported' | 'ios-install' | 'dev' | 'denied' | 'off' | 'on' | 'busy';
 
@@ -16,7 +17,7 @@ export function NotifyToggle() {
   const choice = useChoice();
   const [state, setState] = useState<State>('checking');
   const [msg, setMsg] = useState('');
-  const [token, setToken] = useState('');
+  const token = useTurnstileToken();
   const synced = useRef('');
 
   const current = useCallback(async () => (await navigator.serviceWorker.ready).pushManager.getSubscription(), []);
@@ -39,7 +40,12 @@ export function NotifyToggle() {
     const sig = JSON.stringify({ choice, topics: readTopics() });
     if (synced.current === sig) return;
     synced.current = sig;
-    current().then((sub) => sub && saveSubscription(sub, readTopics(), choice, token)).catch(() => { synced.current = ''; });
+    current().then(async (sub) => {
+      if (!sub) return;
+      const r = await saveSubscription(sub, readTopics(), choice, token);
+      if (!r.ok) synced.current = '';
+      clearTurnstileToken();
+    }).catch(() => { synced.current = ''; clearTurnstileToken(); });
   }, [state, choice, token, current]);
 
   if (!KEY) return null;
@@ -55,7 +61,7 @@ export function NotifyToggle() {
       setState('off');
       setMsg('Could not turn on notifications. Please try again.');
     } finally {
-      setToken(''); resetTurnstile();
+      clearTurnstileToken();
     }
   }
 
@@ -112,7 +118,7 @@ export function NotifyToggle() {
           <span aria-hidden="true" className={cn('inline-block size-4 rounded-full transition-transform', on ? 'translate-x-6 bg-primary-foreground' : 'translate-x-1 bg-muted-foreground')} />
         </button>
       </div>
-      <TurnstileWidget action="push_subscribe" onVerify={setToken} />
+      <TurnstileWidget action="push_subscribe" />
       <p role="status" className="mt-3 min-h-5 text-sm text-muted-foreground">
         {msg || note[state]}
         {state === 'ios-install' && <> <Link href="/install" className="text-link underline underline-offset-4 hover:no-underline">How to install</Link>.</>}

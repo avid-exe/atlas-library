@@ -1,7 +1,9 @@
 'use client';
 // Reusable Turnstile widget. The shared script is loaded once and each mounted container is rendered
 // through turnstile.render(), so widgets inside conditional forms and prompts still work.
+// Once a token is stored in sessionStorage the widget unmounts; clearing the token re-renders it.
 import { useEffect, useRef } from 'react';
+import { setTurnstileToken, useTurnstileToken } from '@/lib/turnstile-token';
 
 const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
 const SCRIPT_ID = 'atlas-turnstile-script';
@@ -10,20 +12,21 @@ const widgets = new Map<HTMLElement, string>();
 
 export type TurnstileAction = 'comment' | 'feedback' | 'report_issue' | 'push_subscribe' | 'search_miss';
 
-// Tokens are single-use. Reset every mounted widget so the next submit gets a fresh token.
+// Tokens are single-use. Parents clear the stored token after a submit; this resets any widget still on screen.
 export function resetTurnstile() {
   const w = (window as any).turnstile;
   if (!w) return;
   try { for (const id of widgets.values()) w.reset(id); } catch {}
 }
 
-export function TurnstileWidget({ action, onVerify }: { action: TurnstileAction; onVerify: (token: string) => void }) {
+export function TurnstileWidget({ action, onVerify }: { action: TurnstileAction; onVerify?: (token: string) => void }) {
+  const savedToken = useTurnstileToken();
   const host = useRef<HTMLDivElement>(null);
   const onVerifyRef = useRef(onVerify);
   onVerifyRef.current = onVerify;
 
   useEffect(() => {
-    if (!SITE_KEY || !host.current) return;
+    if (!SITE_KEY || savedToken || !host.current) return;
     const el = host.current;
     let stopped = false;
     let id = '';
@@ -38,9 +41,13 @@ export function TurnstileWidget({ action, onVerify }: { action: TurnstileAction;
         action,
         size: 'flexible',
         theme: 'auto',
-        callback: (token: string) => onVerifyRef.current(token),
-        'expired-callback': () => onVerifyRef.current(''),
-        'error-callback': () => onVerifyRef.current(''),
+        callback: (token: string) => {
+          if (!token) return;
+          setTurnstileToken(token);
+          onVerifyRef.current?.(token);
+        },
+        'expired-callback': () => onVerifyRef.current?.(''),
+        'error-callback': () => onVerifyRef.current?.(''),
       }));
       widgets.set(el, id);
     };
@@ -71,9 +78,9 @@ export function TurnstileWidget({ action, onVerify }: { action: TurnstileAction;
       widgets.delete(el);
       delete (el as any).__atlasTurnstileRendered;
     };
-  }, [action]);
+  }, [action, savedToken]);
 
-  if (!SITE_KEY) return null;
+  if (!SITE_KEY || savedToken) return null;
   return (
     <div
       ref={host}

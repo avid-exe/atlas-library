@@ -6,7 +6,8 @@ import { cn } from '@/lib/utils';
 import { useChoice } from '@/lib/use-audience';
 import { SW_ON, VAPID_KEY as KEY, isIos, isStandalone, readTopics, saveSubscription, subscribeDevice, writeTopics, type Topics } from '@/lib/push-client';
 import { NeutralBadge, StatusBadge } from './StatusBadge';
-import { TurnstileWidget, resetTurnstile } from './TurnstileWidget';
+import { TurnstileWidget } from './TurnstileWidget';
+import { clearTurnstileToken, useTurnstileToken } from '@/lib/turnstile-token';
 
 type State = 'checking' | 'unsupported' | 'ios-install' | 'dev' | 'blocked' | 'off' | 'on' | 'busy' | 'not-set-up';
 
@@ -74,7 +75,7 @@ export function NotifyPanel() {
   const [state, setState] = useState<State>('checking');
   const [topics, setTopics] = useState<Topics>({ urgent: true, guides: false });
   const [msg, setMsg] = useState('');
-  const [token, setToken] = useState('');
+  const token = useTurnstileToken();
   const synced = useRef('');
 
   const current = useCallback(async () => (await navigator.serviceWorker.ready).pushManager.getSubscription(), []);
@@ -98,7 +99,12 @@ export function NotifyPanel() {
     const sig = JSON.stringify({ choice, topics });
     if (synced.current === sig) return;
     synced.current = sig;
-    current().then((sub) => sub && saveSubscription(sub, topics, choice, token)).catch(() => { synced.current = ''; });
+    current().then(async (sub) => {
+      if (!sub) return;
+      const r = await saveSubscription(sub, topics, choice, token);
+      if (!r.ok) synced.current = '';
+      clearTurnstileToken();
+    }).catch(() => { synced.current = ''; clearTurnstileToken(); });
   }, [state, choice, topics, token, current]);
 
   async function turnOn() {
@@ -112,7 +118,7 @@ export function NotifyPanel() {
       setState('off');
       setMsg('Could not turn on notifications. Please try again.');
     } finally {
-      setToken(''); resetTurnstile();
+      clearTurnstileToken();
     }
   }
 
@@ -168,7 +174,7 @@ export function NotifyPanel() {
           {msg || note[state] || (state === 'on' ? 'You will get the alerts you choose below.' : state === 'off' ? 'Turn the switch on to ask your browser for permission.' : '')}
           {state === 'ios-install' && <> <Link href="/install" className="text-link underline underline-offset-4 hover:no-underline">How to install</Link>.</>}
         </p>
-        <TurnstileWidget action="push_subscribe" onVerify={setToken} />
+        <TurnstileWidget action="push_subscribe" />
         {state === 'blocked' && <BlockedHelp />}
       </section>
 

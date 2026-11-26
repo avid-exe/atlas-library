@@ -9,7 +9,8 @@ import { Label } from '@/components/ui/label';
 import { SW_ON, VAPID_KEY, isIos, isStandalone, readTopics, saveSubscription, subscribeDevice, writeTopics, type Topics } from '@/lib/push-client';
 import { ENGAGE_MS, PROMPT_KEY, VIEWS_KEY, canAsk, engaged, parseStored, skipPath, type PromptChoice } from '@/lib/push-prompt';
 import { getChoice } from '@/lib/use-audience';
-import { TurnstileWidget, resetTurnstile } from './TurnstileWidget';
+import { TurnstileWidget } from './TurnstileWidget';
+import { clearTurnstileToken, useTurnstileToken } from '@/lib/turnstile-token';
 
 type Step = 'closed' | 'ask' | 'ios' | 'working' | 'topics' | 'blocked' | 'error';
 
@@ -33,7 +34,7 @@ export function PushPrompt() {
   const path = usePathname();
   const [step, setStep] = useState<Step>('closed');
   const [topics, setTopics] = useState<Topics>({ urgent: true, guides: false });
-  const [token, setToken] = useState('');
+  const token = useTurnstileToken();
   const [ready, setReady] = useState(false);
   const [online, setOnline] = useState(true);
   const asked = useRef(false);
@@ -94,7 +95,7 @@ export function PushPrompt() {
     } catch {
       setStep('error');
     } finally {
-      setToken(''); resetTurnstile();
+      clearTurnstileToken();
     }
   }
 
@@ -104,7 +105,7 @@ export function PushPrompt() {
       const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
       if (sub) await saveSubscription(sub, topics, getChoice(), token);
     } catch {}
-    setToken(''); resetTurnstile();
+    clearTurnstileToken();
     setStep('closed');
   }
 
@@ -145,7 +146,7 @@ export function PushPrompt() {
             </div>
           )}
 
-          <TurnstileWidget action="push_subscribe" onVerify={setToken} />
+          <TurnstileWidget action="push_subscribe" />
 
           <div className="mt-4 flex flex-wrap gap-2">
             {step === 'ask' && (<>

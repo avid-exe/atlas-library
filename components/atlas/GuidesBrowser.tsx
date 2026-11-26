@@ -10,13 +10,14 @@ import type { St } from '@/lib/status';
 import { useChoice } from '@/lib/use-audience';
 import { Chip } from './Chip';
 import { GuideCard } from './GuideCard';
-import { TurnstileWidget, resetTurnstile } from './TurnstileWidget';
+import { TurnstileWidget } from './TurnstileWidget';
+import { clearTurnstileToken, useTurnstileToken } from '@/lib/turnstile-token';
 
 export function GuidesBrowser({ guides, statuses, initialQ, initialCat }: { guides: Guide[]; statuses: Record<string, St>; initialQ: string; initialCat: string }) {
   const [q, setQ] = useState(initialQ);
   const [cat, setCat] = useState<string | null>(initialCat || null);
   const sent = useRef(new Set<string>());
-  const [token, setToken] = useState('');
+  const token = useTurnstileToken();
   const choice = useChoice();
   // With a faculty or department chosen: guides for everyone plus that faculty's and department's. Otherwise everything.
   const visible = guides.filter((g) => visibleFor(g, choice));
@@ -47,8 +48,11 @@ export function GuidesBrowser({ guides, statuses, initialQ, initialCat }: { guid
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ q: t, turnstileToken: token }),
       })
-        .then((r) => { if (r.ok) { setToken(''); resetTurnstile(); } })
-        .catch(() => {});
+        .then((r) => {
+          if (!r.ok) sent.current.delete(t);
+          clearTurnstileToken();
+        })
+        .catch(() => { sent.current.delete(t); clearTurnstileToken(); });
     }, 1500);
     return () => clearTimeout(id);
   }, [term, list.length, token]);
@@ -102,7 +106,7 @@ export function GuidesBrowser({ guides, statuses, initialQ, initialCat }: { guid
         <span>{list.length} {list.length === 1 ? 'guide' : 'guides'} found</span>
       </div>
 
-      <TurnstileWidget action="search_miss" onVerify={setToken} />
+      <TurnstileWidget action="search_miss" />
 
       {list.length ? (
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
