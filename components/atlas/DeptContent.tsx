@@ -61,7 +61,7 @@ function AnnouncementCard({ update, label, heading: Heading, compact = false, cl
           {label && <NeutralBadge>{label}</NeutralBadge>}
         </div>
         <Heading className={cn('mt-1 break-words', compact ? 'line-clamp-2 font-medium' : 'font-semibold')}>{update.title}</Heading>
-        <p className={cn('whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground', compact ? 'mt-1 line-clamp-4' : 'mt-1.5')}>{update.body}</p>
+        <p className={cn('whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground', compact ? 'mt-1 line-clamp-5' : 'mt-1.5')}>{update.body}</p>
       </div>
       {!compact && update.source_url && (
         <a href={update.source_url} target="_blank" rel="noreferrer" className="relative z-10 mt-3 inline-flex items-center gap-1 text-sm text-link underline underline-offset-4 hover:no-underline">
@@ -69,7 +69,7 @@ function AnnouncementCard({ update, label, heading: Heading, compact = false, cl
         </a>
       )}
       {!!update.recommended.length && (
-        <div className={cn('relative z-10', compact && 'mt-auto pt-4')}>
+        <div className={cn('relative z-10', compact && 'pt-4')}>
           <RecommendedGuides guides={update.recommended} compact={compact} className={compact ? 'mt-0' : undefined} />
         </div>
       )}
@@ -126,7 +126,7 @@ export function RecentUpdates({ updates }: { updates: UpdateItem[] }) {
             heading="h3"
             compact
             href={`/updates/${u.id}`}
-            className="h-[300px] overflow-hidden"
+            className="min-h-[350px] overflow-hidden"
           />
         ))}
       </div>
