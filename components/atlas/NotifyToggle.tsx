@@ -7,7 +7,7 @@ import { useChoice } from '@/lib/use-audience';
 import { SW_ON, VAPID_KEY as KEY, isIos, isStandalone, readTopics, saveSubscription, subscribeDevice } from '@/lib/push-client';
 import { BlockedHelp } from './NotifyPanel';
 import { TurnstileWidget } from './TurnstileWidget';
-import { clearTurnstileToken, useTurnstileToken } from '@/lib/turnstile-token';
+import { clearTurnstileToken, getTurnstileToken, useTurnstileToken } from '@/lib/turnstile-token';
 
 type State = 'checking' | 'unsupported' | 'ios-install' | 'dev' | 'denied' | 'off' | 'on' | 'busy';
 
@@ -34,7 +34,7 @@ export function NotifyToggle() {
   }, [current]);
 
   // Keep the stored faculty and department in step with the student's choice, so targeted notices reach the right people.
-  // Only save with a fresh Turnstile token, and skip duplicate saves when the widget refreshes.
+  // Save with the session's verified token, and skip duplicate saves when the widget refreshes.
   useEffect(() => {
     if (state !== 'on' || !token) return;
     const sig = JSON.stringify({ choice, topics: readTopics() });
@@ -42,9 +42,8 @@ export function NotifyToggle() {
     synced.current = sig;
     current().then(async (sub) => {
       if (!sub) return;
-      const r = await saveSubscription(sub, readTopics(), choice, token);
-      if (!r.ok) synced.current = '';
-      clearTurnstileToken();
+      const r = await saveSubscription(sub, readTopics(), choice, getTurnstileToken());
+      if (!r.ok) { synced.current = ''; if (r.status === 403) clearTurnstileToken(); }
     }).catch(() => { synced.current = ''; clearTurnstileToken(); });
   }, [state, choice, token, current]);
 
@@ -54,13 +53,12 @@ export function NotifyToggle() {
     setMsg(''); setState('busy');
     try {
       // only ever asked after the student presses the switch
-      const result = await subscribeDevice(readTopics(), choice, token);
+      const result = await subscribeDevice(readTopics(), choice, getTurnstileToken());
       if (result === 'granted') synced.current = JSON.stringify({ choice, topics: readTopics() });
       setState(result === 'granted' ? 'on' : result === 'denied' ? 'denied' : 'off');
     } catch {
       setState('off');
       setMsg('Could not turn on notifications. Please try again.');
-    } finally {
       clearTurnstileToken();
     }
   }

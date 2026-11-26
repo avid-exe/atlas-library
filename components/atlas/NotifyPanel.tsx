@@ -7,7 +7,7 @@ import { useChoice } from '@/lib/use-audience';
 import { SW_ON, VAPID_KEY as KEY, isIos, isStandalone, readTopics, saveSubscription, subscribeDevice, writeTopics, type Topics } from '@/lib/push-client';
 import { NeutralBadge, StatusBadge } from './StatusBadge';
 import { TurnstileWidget } from './TurnstileWidget';
-import { clearTurnstileToken, useTurnstileToken } from '@/lib/turnstile-token';
+import { clearTurnstileToken, getTurnstileToken, useTurnstileToken } from '@/lib/turnstile-token';
 
 type State = 'checking' | 'unsupported' | 'ios-install' | 'dev' | 'blocked' | 'off' | 'on' | 'busy' | 'not-set-up';
 
@@ -92,7 +92,7 @@ export function NotifyPanel() {
     current().then((sub) => setState(sub && Notification.permission === 'granted' ? 'on' : 'off')).catch(() => setState('off'));
   }, [current]);
 
-  // Keep the stored topics in step with the student's choices. A fresh Turnstile token is required,
+  // Keep the stored topics in step with the student's choices. The session's verified token is reused,
   // and the signature guard stops a widget refresh from re-saving the same choices.
   useEffect(() => {
     if (state !== 'on' || !token) return;
@@ -101,9 +101,8 @@ export function NotifyPanel() {
     synced.current = sig;
     current().then(async (sub) => {
       if (!sub) return;
-      const r = await saveSubscription(sub, topics, choice, token);
-      if (!r.ok) synced.current = '';
-      clearTurnstileToken();
+      const r = await saveSubscription(sub, topics, choice, getTurnstileToken());
+      if (!r.ok) { synced.current = ''; if (r.status === 403) clearTurnstileToken(); }
     }).catch(() => { synced.current = ''; clearTurnstileToken(); });
   }, [state, choice, topics, token, current]);
 
@@ -111,13 +110,12 @@ export function NotifyPanel() {
     setMsg(''); setState('busy');
     try {
       // only ever asked after the student presses the switch
-      const result = await subscribeDevice(topics, choice, token);
+      const result = await subscribeDevice(topics, choice, getTurnstileToken());
       if (result === 'granted') synced.current = JSON.stringify({ choice, topics });
       setState(result === 'granted' ? 'on' : result === 'denied' ? 'blocked' : 'off');
     } catch {
       setState('off');
       setMsg('Could not turn on notifications. Please try again.');
-    } finally {
       clearTurnstileToken();
     }
   }

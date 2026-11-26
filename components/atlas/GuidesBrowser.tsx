@@ -11,7 +11,7 @@ import { useChoice } from '@/lib/use-audience';
 import { Chip } from './Chip';
 import { GuideCard } from './GuideCard';
 import { TurnstileWidget } from './TurnstileWidget';
-import { clearTurnstileToken, useTurnstileToken } from '@/lib/turnstile-token';
+import { clearTurnstileToken, getTurnstileToken, useTurnstileToken } from '@/lib/turnstile-token';
 
 export function GuidesBrowser({ guides, statuses, initialQ, initialCat }: { guides: Guide[]; statuses: Record<string, St>; initialQ: string; initialCat: string }) {
   const [q, setQ] = useState(initialQ);
@@ -43,14 +43,14 @@ export function GuidesBrowser({ guides, statuses, initialQ, initialCat }: { guid
     if (list.length || t.length < 3 || sent.current.has(t) || !token) return;
     const id = setTimeout(() => {
       sent.current.add(t);
+      const currentToken = getTurnstileToken();
       fetch('/api/search-miss', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ q: t, turnstileToken: token }),
+        body: JSON.stringify({ q: t, turnstileToken: currentToken }),
       })
         .then((r) => {
-          if (!r.ok) sent.current.delete(t);
-          clearTurnstileToken();
+          if (!r.ok) { sent.current.delete(t); if (r.status === 403) clearTurnstileToken(); }
         })
         .catch(() => { sent.current.delete(t); clearTurnstileToken(); });
     }, 1500);

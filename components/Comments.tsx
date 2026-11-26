@@ -57,7 +57,7 @@ export default function Comments({ slug }: { slug: string }) {
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) {
-      clearTurnstileToken();
+      if (r.status === 403) clearTurnstileToken();
       return setNote({ text: j.error || 'Something went wrong.', error: true });
     }
 
@@ -65,7 +65,6 @@ export default function Comments({ slug }: { slug: string }) {
       const refreshed = await fetch('/api/comments?slug=' + encodeURIComponent(slug), { credentials: 'omit' });
       if (refreshed.ok) setList(await refreshed.json());
     }
-    clearTurnstileToken();
     setText('');
     setReplyTo(null);
     setNote({

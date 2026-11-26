@@ -2,7 +2,7 @@ import { dbOn, sb } from '@/lib/db';
 import { ipHash } from '@/lib/guard';
 import { cleanTopics, isPushEndpoint, parseSubscription, pushConfigured } from '@/lib/push';
 import { hit } from '@/lib/rate';
-import { verifyTurnstile } from '@/lib/verify-turnstile';
+import { verifyGate, withPass } from '@/lib/verify-gate';
 
 export const runtime = 'nodejs';
 const bad = (error: string, status = 400) => Response.json({ error }, { status });
@@ -16,23 +16,25 @@ export async function POST(req: Request) {
 
   const body = await req.json().catch(() => ({}));
   const ip = req.headers.get('x-real-ip') || (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || '';
-  if (!(await verifyTurnstile(String(body.turnstileToken ?? ''), ip))) return bad('Verification failed. Please reload and try again.', 403);
+  const gate = await verifyGate(req, String(body.turnstileToken ?? ''), ip);
+  if (!gate.ok) return bad('Verification failed. Please reload and try again.', 403);
+  const done = (res: Response) => withPass(res, gate.cookie);
   const sub = parseSubscription(body.subscription);
-  if (!sub) return bad('Invalid subscription.');
+  if (!sub) return done(bad('Invalid subscription.'));
 
   const found = await sb(`push_subscriptions?endpoint=eq.${enc(sub.endpoint)}&select=id`);
   const isNew = !found.ok || !(await found.json()).length;
   if (isNew) {
     const since = enc(new Date(Date.now() - 10 * 60_000).toISOString());
     const recent = await sb(`push_subscriptions?ip_hash=eq.${h}&created_at=gte.${since}&select=id`);
-    if (recent.ok && (await recent.json()).length >= 10) return bad('Too many requests. Please wait a few minutes.', 429);
+    if (recent.ok && (await recent.json()).length >= 10) return done(bad('Too many requests. Please wait a few minutes.', 429));
   }
 
   const r = await sb('push_subscriptions?on_conflict=endpoint', {
     method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
     body: JSON.stringify({ endpoint: sub.endpoint, p256dh: sub.p256dh, auth: sub.auth, topics: cleanTopics(body.topics), ip_hash: h }),
   });
-  return r.ok ? Response.json({ ok: true }) : bad('Could not save your subscription. Try again.', 500);
+  return done(r.ok ? Response.json({ ok: true }) : bad('Could not save your subscription. Try again.', 500));
 }
 
 export async function DELETE(req: Request) {

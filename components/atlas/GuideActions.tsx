@@ -97,13 +97,12 @@ export function GuideActions({
     const j = await r.json().catch(() => ({}));
     setBusy(false);
     if (!r.ok) {
-      clearTurnstileToken();
+      if (r.status === 403) clearTurnstileToken();
       return setMsg({
         text: j.error === 'not_configured' ? 'Reporting is not set up yet.' : j.error || 'Something went wrong.',
         error: true,
       });
     }
-    clearTurnstileToken();
     setNote('');
     setMsg({ text: 'Thank you. The editorial team will verify and update this guide.' });
   }

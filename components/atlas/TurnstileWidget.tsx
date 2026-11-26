@@ -1,9 +1,10 @@
 'use client';
 // Reusable Turnstile widget. The shared script is loaded once and each mounted container is rendered
 // through turnstile.render(), so widgets inside conditional forms and prompts still work.
-// Once a token is stored in sessionStorage the widget unmounts; clearing the token re-renders it.
-import { useEffect, useRef } from 'react';
-import { setTurnstileToken, useTurnstileToken } from '@/lib/turnstile-token';
+// One solve lasts the whole app session; the widget only returns after two hours without a protected
+// action, or when the server rejects the verification pass.
+import { useEffect, useRef, useState } from 'react';
+import { getTurnstileToken, setTurnstileToken, useTurnstileToken } from '@/lib/turnstile-token';
 
 const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
 const SCRIPT_ID = 'atlas-turnstile-script';
@@ -12,7 +13,7 @@ const widgets = new Map<HTMLElement, string>();
 
 export type TurnstileAction = 'comment' | 'feedback' | 'report_issue' | 'push_subscribe' | 'search_miss';
 
-// Tokens are single-use. Parents clear the stored token after a submit; this resets any widget still on screen.
+// Reset any rendered widget so a rejected verification can be solved again.
 export function resetTurnstile() {
   const w = (window as any).turnstile;
   if (!w) return;
@@ -21,12 +22,16 @@ export function resetTurnstile() {
 
 export function TurnstileWidget({ action, onVerify }: { action: TurnstileAction; onVerify?: (token: string) => void }) {
   const savedToken = useTurnstileToken();
+  const [mounted, setMounted] = useState(false);
   const host = useRef<HTMLDivElement>(null);
   const onVerifyRef = useRef(onVerify);
   onVerifyRef.current = onVerify;
 
+  // Wait for hydration before reading sessionStorage, so a saved token never flashes the widget on load.
+  useEffect(() => setMounted(true), []);
+
   useEffect(() => {
-    if (!SITE_KEY || savedToken || !host.current) return;
+    if (!SITE_KEY || !mounted || savedToken || getTurnstileToken() || !host.current) return;
     const el = host.current;
     let stopped = false;
     let id = '';
@@ -78,9 +83,9 @@ export function TurnstileWidget({ action, onVerify }: { action: TurnstileAction;
       widgets.delete(el);
       delete (el as any).__atlasTurnstileRendered;
     };
-  }, [action, savedToken]);
+  }, [action, savedToken, mounted]);
 
-  if (!SITE_KEY || savedToken) return null;
+  if (!SITE_KEY || !mounted || savedToken || getTurnstileToken()) return null;
   return (
     <div
       ref={host}

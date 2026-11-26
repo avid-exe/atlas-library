@@ -10,7 +10,7 @@ import { SW_ON, VAPID_KEY, isIos, isStandalone, readTopics, saveSubscription, su
 import { ENGAGE_MS, PROMPT_KEY, VIEWS_KEY, canAsk, engaged, parseStored, skipPath, type PromptChoice } from '@/lib/push-prompt';
 import { getChoice } from '@/lib/use-audience';
 import { TurnstileWidget } from './TurnstileWidget';
-import { clearTurnstileToken, useTurnstileToken } from '@/lib/turnstile-token';
+import { clearTurnstileToken, getTurnstileToken } from '@/lib/turnstile-token';
 
 type Step = 'closed' | 'ask' | 'ios' | 'working' | 'topics' | 'blocked' | 'error';
 
@@ -34,7 +34,6 @@ export function PushPrompt() {
   const path = usePathname();
   const [step, setStep] = useState<Step>('closed');
   const [topics, setTopics] = useState<Topics>({ urgent: true, guides: false });
-  const token = useTurnstileToken();
   const [ready, setReady] = useState(false);
   const [online, setOnline] = useState(true);
   const asked = useRef(false);
@@ -88,13 +87,12 @@ export function PushPrompt() {
   async function yes() {
     setStep('working');
     try {
-      const result = await subscribeDevice(topics, getChoice(), token); // the browser's own permission dialog opens here
+      const result = await subscribeDevice(topics, getChoice(), getTurnstileToken()); // the browser's own permission dialog opens here
       if (result === 'granted') { remember('yes'); setStep('topics'); }
       else if (result === 'denied') { remember('yes'); setStep('blocked'); }
       else { remember('later'); setStep('closed'); } // they dismissed the browser dialog
     } catch {
       setStep('error');
-    } finally {
       clearTurnstileToken();
     }
   }
@@ -103,9 +101,11 @@ export function PushPrompt() {
     writeTopics(topics);
     try {
       const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
-      if (sub) await saveSubscription(sub, topics, getChoice(), token);
-    } catch {}
-    clearTurnstileToken();
+      if (sub) {
+        const r = await saveSubscription(sub, topics, getChoice(), getTurnstileToken());
+        if (!r.ok && r.status === 403) clearTurnstileToken();
+      }
+    } catch { clearTurnstileToken(); }
     setStep('closed');
   }
 

@@ -35,10 +35,9 @@ export function FeedbackForm({ initialPage = '' }: { initialPage?: string }) {
     setBusy(false);
     if (!r) return setNote({ text: 'You seem to be offline. Try again when you are back online.', error: true });
     if (!r.ok) {
-      clearTurnstileToken();
+      if (r.status === 403) clearTurnstileToken();
       return setNote({ text: j.error === 'not_configured' ? 'Feedback is not set up yet.' : j.error || 'Something went wrong.', error: true });
     }
-    clearTurnstileToken();
     setKind(''); setMessage(''); setPage('');
     setNote({ text: 'Thank you. Your feedback was sent to the editors.' });
   }
