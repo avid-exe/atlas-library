@@ -54,33 +54,33 @@ export function CommunityPrompt() {
     <div
       ref={box} role="dialog" aria-modal="false" aria-labelledby="community-title" aria-describedby="community-body" tabIndex={-1}
       onKeyDown={(e) => { if (e.key === 'Escape') close('dismissed'); }}
-      className="not-print fixed right-3 bottom-[max(5.75rem,calc(env(safe-area-inset-bottom)+5.75rem))] z-40 w-[calc(100%-1.5rem)] max-w-sm rounded-xl border border-border bg-card p-4 shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-ring sm:bottom-[max(0.75rem,env(safe-area-inset-bottom))] sm:w-96"
+      className="not-print fixed right-3 bottom-[max(5.75rem,calc(env(safe-area-inset-bottom)+5.75rem))] z-40 w-[calc(100%-1.5rem)] max-w-xs rounded-xl border border-border bg-card p-3.5 shadow-lg outline-none focus-visible:outline-none dark:border-transparent sm:bottom-[max(0.75rem,env(safe-area-inset-bottom))] sm:w-80"
     >
-      <div className="flex items-start gap-3">
-        <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+      <div className="flex items-start gap-2.5">
+        <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
           <WhatsAppIcon className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
-            <h2 id="community-title" className="font-semibold leading-snug">Join Our Community</h2>
+            <h2 id="community-title" className="text-sm font-semibold leading-snug">Join Our Community</h2>
             <button
               type="button" onClick={() => close('dismissed')} aria-label="Close community invite"
-              className="-mr-1 -mt-1 inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="-mr-1 -mt-1 inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <X className="size-4" aria-hidden="true" />
             </button>
           </div>
           <p id="community-body" className="mt-1 text-sm leading-relaxed text-muted-foreground">
-            Ask questions and get quick updates with other UNILESA students on WhatsApp. You can leave any time.
+            Connect with UNILESA students on WhatsApp.
           </p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Button asChild size="sm" className="min-h-11" onClick={() => close('joined')}>
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            <Button asChild size="sm" className="min-h-9" onClick={() => close('joined')}>
               <a href={COMMUNITY_URL} target="_blank" rel="noopener noreferrer">
                 <WhatsAppIcon className="size-4" />
-                Join Our Community
+                Join community
               </a>
             </Button>
-            <Button size="sm" variant="ghost" className="min-h-11" onClick={() => close('dismissed')}>Not now</Button>
+            <Button size="sm" variant="ghost" className="min-h-9" onClick={() => close('dismissed')}>Not now</Button>
           </div>
         </div>
       </div>

@@ -117,15 +117,15 @@ export function PushPrompt() {
     <div
       ref={box} role="dialog" aria-modal="false" aria-labelledby="pp-title" aria-describedby="pp-body" tabIndex={-1}
       onKeyDown={(e) => { if (e.key === 'Escape' && (step === 'ask' || step === 'ios')) later(); }}
-      className="not-print fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 right-24 z-40 rounded-xl border border-border bg-card p-4 shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-ring sm:right-auto sm:w-96"
+      className="not-print fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 right-24 z-40 rounded-xl border border-border bg-card p-3.5 shadow-lg outline-none focus-visible:outline-none dark:border-transparent sm:right-auto sm:w-80"
     >
-      <div className="flex items-start gap-3">
+      <div className="flex items-start gap-2.5">
         <Bell className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
         <div className="min-w-0 flex-1">
-          <h2 id="pp-title" className="font-semibold leading-snug">{title}</h2>
+          <h2 id="pp-title" className="text-sm font-semibold leading-snug">{title}</h2>
           <div id="pp-body" className="mt-1 text-sm text-muted-foreground" aria-live="polite">
-            {step === 'ask' && <p>Get a short alert for urgent notices. Alerts for new guides will follow. You can change this any time on the <Link href="/settings" className={link}>Settings page</Link>.</p>}
-            {step === 'ios' && <p>On iPhone, notifications only work after you add Atlas Library to your Home Screen (iOS 16.4 or later). Tap Share, then Add to Home Screen, and open Atlas Library from there. You can change alerts any time on the <Link href="/settings" className={link}>Settings page</Link>.</p>}
+            {step === 'ask' && <p>Get urgent notices. Manage alerts in <Link href="/settings" className={link}>Settings page</Link>.</p>}
+            {step === 'ios' && <p>On iOS 16.4+, tap Share → Add to Home Screen, then open the app to enable alerts. Manage them in <Link href="/settings" className={link}>Settings page</Link>.</p>}
             {step === 'working' && <p>Waiting for your browser…</p>}
             {step === 'topics' && <p>Choose what you want to hear about. You can change this any time on the <Link href="/settings" className={link}>Settings page</Link>.</p>}
             {step === 'blocked' && <p>Your browser is blocking notifications for this site. Steps to allow them are on the <Link href="/settings" className={link}>Settings page</Link>.</p>}
@@ -148,19 +148,19 @@ export function PushPrompt() {
 
           <TurnstileWidget action="push_subscribe" />
 
-          <div className="mt-4 flex flex-wrap gap-2">
+          <div className="mt-3 flex flex-wrap gap-1.5">
             {step === 'ask' && (<>
-              <Button size="sm" className="min-h-11" onClick={yes}>Yes, notify me</Button>
-              <Button size="sm" variant="secondary" className="min-h-11" onClick={later}>Not now</Button>
-              <Button size="sm" variant="ghost" className="min-h-11" onClick={never}>No thanks</Button>
+              <Button size="sm" className="min-h-9" onClick={yes}>Yes, notify me</Button>
+              <Button size="sm" variant="secondary" className="min-h-9" onClick={later}>Not now</Button>
+              <Button size="sm" variant="ghost" className="min-h-9" onClick={never}>No thanks</Button>
             </>)}
             {step === 'ios' && (<>
-              <Button asChild size="sm" className="min-h-11"><Link href="/install" onClick={() => remember('later')}>Show me how</Link></Button>
-              <Button size="sm" variant="secondary" className="min-h-11" onClick={later}>Not now</Button>
-              <Button size="sm" variant="ghost" className="min-h-11" onClick={never}>No thanks</Button>
+              <Button asChild size="sm" className="min-h-9"><Link href="/install" onClick={() => remember('later')}>Show me how</Link></Button>
+              <Button size="sm" variant="secondary" className="min-h-9" onClick={later}>Not now</Button>
+              <Button size="sm" variant="ghost" className="min-h-9" onClick={never}>No thanks</Button>
             </>)}
-            {step === 'topics' && <Button size="sm" className="min-h-11" disabled={none} onClick={saveTopics}>Done</Button>}
-            {(step === 'blocked' || step === 'error') && <Button size="sm" variant="secondary" className="min-h-11" onClick={() => { if (step === 'error') remember('later'); setStep('closed'); }}>Close</Button>}
+            {step === 'topics' && <Button size="sm" className="min-h-9" disabled={none} onClick={saveTopics}>Done</Button>}
+            {(step === 'blocked' || step === 'error') && <Button size="sm" variant="secondary" className="min-h-9" onClick={() => { if (step === 'error') remember('later'); setStep('closed'); }}>Close</Button>}
           </div>
         </div>
       </div>

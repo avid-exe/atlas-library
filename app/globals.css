@@ -152,6 +152,16 @@
   mask: url("/logo-mark.svg") center / contain no-repeat;
 }
 
+/* Shared press feedback includes native controls and links styled as buttons. */
+:is(button, [role="button"], [data-pressable], input[type="button"], input[type="submit"], input[type="reset"]) {
+  transition-property: background-color, color, border-color, box-shadow, opacity, scale;
+  transition-duration: 160ms;
+  transition-timing-function: ease-out;
+}
+:is(button, [role="button"], [data-pressable], input[type="button"], input[type="submit"], input[type="reset"]):not(:disabled):not([aria-disabled="true"]):active {
+  scale: 0.97;
+}
+
 /* Subtle feedback for interactive cards. */
 @utility hover-lift {
   transition: border-color 200ms ease, box-shadow 200ms ease;

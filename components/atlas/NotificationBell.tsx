@@ -5,7 +5,6 @@ import { Bell } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { fmt } from '@/lib/status';
-import { NeutralBadge } from './StatusBadge';
 
 const READ_KEY = 'atlas:read_notifications';
 const CACHE_MS = 60_000;
@@ -92,15 +91,15 @@ export function NotificationBell() {
         {unreadItems.length > 0 && <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-destructive ring-2 ring-card" aria-hidden="true" />}
       </button>
       {open && (
-        <ul id="notifications-menu" className="no-scrollbar absolute right-0 z-50 mt-1 max-h-[min(24rem,70vh)] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-1 shadow-md">
+        <ul id="notifications-menu" className="no-scrollbar absolute right-0 z-50 mt-1 max-h-[min(24rem,70vh)] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-1.5 shadow-md space-y-1.5">
           {unreadItems.length ? unreadItems.map((item) => (
             <li key={item.id}>
-              <Link href={item.href} onClick={() => markRead(item.id)} className="block rounded-md px-3 py-2 text-sm hover:bg-muted">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-xs text-muted-foreground">{fmt(item.created_at.slice(0, 10))}</p>
-                  <NeutralBadge>{item.kind}</NeutralBadge>
+              <Link href={item.href} onClick={() => markRead(item.id)} className="block min-w-0 rounded-md border border-border/60 px-2.5 py-2 hover:bg-foreground/[0.035] hover:backdrop-blur-sm transition-colors duration-200">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <p className="text-[10px] leading-4 text-muted-foreground">{fmt(item.created_at.slice(0, 10))}</p>
+                  <span className="rounded bg-muted px-1.5 text-[10px] leading-4 text-muted-foreground">{item.kind}</span>
                 </div>
-                <h3 className="mt-1 font-medium">{item.title}</h3>
+                <h3 className="mt-1 break-words text-xs font-medium leading-4">{item.title}</h3>
               </Link>
             </li>
           )) : (
