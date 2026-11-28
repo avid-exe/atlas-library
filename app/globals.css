@@ -154,8 +154,8 @@
 
 /* Subtle feedback for interactive cards. */
 @utility hover-lift {
-  transition: transform 200ms ease, border-color 200ms ease;
-  &:hover, &:focus-within { transform: translateY(-2px); border-color: var(--ring); }
+  transition: border-color 200ms ease, box-shadow 200ms ease;
+  &:hover, &:focus-within { border-color: var(--ring); box-shadow: 0 1px 4px rgb(0 0 0 / 6%); }
 }
 
 /* Keep the notification menu scrollable without showing a scrollbar. */

@@ -8,7 +8,7 @@ import { NeutralBadge } from './StatusBadge';
 export function GuideCard({ guide, status, label }: { guide: Guide; status?: St; label?: string | null }) {
   const lv = guide.source.lastVerified;
   return (
-    <Link href={`/guides/${guide.slug}`} className="hover-lift flex flex-col rounded-xl border border-border bg-card p-5">
+    <Link href={`/guides/${guide.slug}`} className="hover-lift flex h-full min-w-0 flex-col rounded-xl border border-border bg-card p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-sm text-muted-foreground">{guide.category}</span>
         <LiveStatusBadge status={status ?? statusOf(lv, guide.validUntil, guide.statusOverride)} lastVerified={lv} validUntil={guide.validUntil} override={guide.statusOverride} />
