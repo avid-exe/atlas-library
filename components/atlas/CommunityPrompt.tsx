@@ -6,8 +6,9 @@ import { X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { COMMUNITY_URL, communityPromptSeen, rememberCommunityChoice } from '@/lib/community';
-import { ENGAGE_MS, VIEWS_KEY, engaged, skipPath } from '@/lib/push-prompt';
+import { ENGAGE_MS, engaged, skipPath } from '@/lib/push-prompt';
 import { WhatsAppIcon } from './WhatsAppIcon';
+import { claimPromptSlot, recordPromptVisit } from '@/lib/prompt-slot';
 
 export function CommunityPrompt() {
   const path = usePathname();
@@ -19,8 +20,7 @@ export function CommunityPrompt() {
   // Keep the invite off the first paint: show it after real engagement, like the notification prompt.
   useEffect(() => {
     try {
-      const n = (Number(localStorage.getItem(VIEWS_KEY)) || 0) + 1;
-      localStorage.setItem(VIEWS_KEY, String(Math.min(n, 1000)));
+      const n = recordPromptVisit(path);
       if (engaged(n, 0)) setReady(true);
     } catch {}
   }, [path]);
@@ -32,6 +32,7 @@ export function CommunityPrompt() {
 
   useEffect(() => {
     if (!ready || asked.current || communityPromptSeen() || skipPath(path)) return;
+    if (!claimPromptSlot()) return;
     asked.current = true;
     setOpen(true);
   }, [ready, path]);

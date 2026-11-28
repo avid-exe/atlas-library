@@ -3,6 +3,27 @@ import { visibleComments } from '../lib/comments.ts';
 import { parseGuideSuggestion } from '../lib/guide-suggestions.ts';
 import assert from 'node:assert/strict';
 import { liveResponse } from '../lib/live-response.ts';
+import { claimPromptSlot, recordPromptVisit } from '../lib/prompt-slot.ts';
+
+test('competing invitations count one visit and only claim one session slot', () => {
+  const memory = new Map();
+  const storage = { getItem: (key) => memory.get(key) ?? null, setItem: (key, value) => memory.set(key, value) };
+  const local = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const session = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: storage });
+  try {
+    assert.equal(recordPromptVisit('/'), 1);
+    assert.equal(recordPromptVisit('/'), 1);
+    assert.equal(recordPromptVisit('/guides'), 2);
+    assert.equal(claimPromptSlot(), true);
+    assert.equal(claimPromptSlot(), false);
+    assert.equal(memory.get('atlas-invite-shown'), '1');
+  } finally {
+    if (local) Object.defineProperty(globalThis, 'localStorage', local); else delete globalThis.localStorage;
+    if (session) Object.defineProperty(globalThis, 'sessionStorage', session); else delete globalThis.sessionStorage;
+  }
+});
 
 test('public live reads share a bounded CDN cache without browser freshness or stale serving', async () => {
   const response = liveResponse({ version: 'new-revision' });

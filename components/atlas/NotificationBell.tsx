@@ -79,11 +79,16 @@ export function NotificationBell() {
   // Old reads used the raw announcement id; keep them valid for Update items.
   const isRead = (id: string) => read.includes(id) || (id.startsWith('update:') && read.includes(id.slice(7)));
   const unreadItems = items.filter((i) => !isRead(i.id));
+  function markAllRead() {
+    const next = Array.from(new Set([...read, ...items.map((item) => item.id)])).slice(-200);
+    setRead(next);
+    try { localStorage.setItem(READ_KEY, JSON.stringify(next)); } catch {}
+  }
 
   return (
     <div ref={wrap} className="relative">
       <button
-        ref={button} type="button" aria-label="Notifications" aria-expanded={open} aria-controls="notifications-menu"
+        ref={button} type="button" aria-label={unreadItems.length ? `Notifications, ${unreadItems.length} unread` : 'Notifications'} aria-expanded={open} aria-controls="notifications-menu"
         onClick={() => setOpen((o) => !o)}
         className={cn('relative inline-flex items-center gap-1 rounded-lg px-2 py-2 text-sm sm:px-3 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground', open && 'bg-muted font-medium text-foreground')}
       >
@@ -91,7 +96,12 @@ export function NotificationBell() {
         {unreadItems.length > 0 && <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-destructive ring-2 ring-card" aria-hidden="true" />}
       </button>
       {open && (
-        <ul id="notifications-menu" className="no-scrollbar absolute right-0 z-50 mt-1 max-h-[min(24rem,70vh)] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-1.5 shadow-md space-y-1.5">
+        <div id="notifications-menu" className="no-scrollbar absolute right-0 z-50 mt-1 max-h-[min(24rem,70vh)] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-1.5 shadow-md">
+          <div className="flex items-center justify-between gap-2 px-1 pb-1.5">
+            <p className="text-xs font-medium">Notifications</p>
+            <button type="button" disabled={!unreadItems.length} onClick={markAllRead} className="min-h-8 rounded px-2 text-xs text-link hover:bg-muted disabled:opacity-50">Mark all as read</button>
+          </div>
+          <ul className="space-y-1.5">
           {unreadItems.length ? unreadItems.map((item) => (
             <li key={item.id}>
               <Link href={item.href} onClick={() => markRead(item.id)} className="block min-w-0 rounded-md border border-border/60 px-2.5 py-2 hover:bg-foreground/[0.035] hover:backdrop-blur-sm transition-colors duration-200">
@@ -104,10 +114,11 @@ export function NotificationBell() {
             </li>
           )) : (
             <li className="px-3 py-2 text-sm text-muted-foreground">
-              {items.length ? "You're all caught up." : 'No updates yet.'}
+              <p role="status">{items.length ? "You're all caught up." : 'No updates yet.'}</p>
             </li>
           )}
-        </ul>
+          </ul>
+        </div>
       )}
     </div>
   );

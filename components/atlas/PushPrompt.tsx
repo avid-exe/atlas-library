@@ -7,10 +7,11 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { SW_ON, VAPID_KEY, isIos, isStandalone, readTopics, saveSubscription, subscribeDevice, writeTopics, type Topics } from '@/lib/push-client';
-import { ENGAGE_MS, PROMPT_KEY, VIEWS_KEY, canAsk, engaged, parseStored, skipPath, type PromptChoice } from '@/lib/push-prompt';
+import { ENGAGE_MS, PROMPT_KEY, canAsk, engaged, parseStored, skipPath, type PromptChoice } from '@/lib/push-prompt';
 import { getChoice } from '@/lib/use-audience';
 import { TurnstileWidget } from './TurnstileWidget';
 import { clearTurnstileToken, getTurnstileToken } from '@/lib/turnstile-token';
+import { claimPromptSlot, recordPromptVisit } from '@/lib/prompt-slot';
 
 type Step = 'closed' | 'ask' | 'ios' | 'working' | 'topics' | 'blocked' | 'error';
 
@@ -42,8 +43,7 @@ export function PushPrompt() {
   // Count page views. The second one counts as engagement.
   useEffect(() => {
     try {
-      const n = (Number(localStorage.getItem(VIEWS_KEY)) || 0) + 1;
-      localStorage.setItem(VIEWS_KEY, String(Math.min(n, 1000)));
+      const n = recordPromptVisit(path);
       if (engaged(n, 0)) setReady(true);
     } catch {}
   }, [path]);
@@ -67,6 +67,7 @@ export function PushPrompt() {
     if (!ready || asked.current || skipPath(path)) return;
     const kind = kindOfPrompt();
     if (!kind) return;
+    if (!claimPromptSlot()) return;
     asked.current = true;
     setTopics(readTopics());
     setStep(kind);
