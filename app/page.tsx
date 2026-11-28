@@ -26,7 +26,7 @@ export default async function Home() {
       <section className="hero-grid py-10 text-center sm:py-16">
         <div className="mx-auto max-w-3xl">
         <h1 className="text-3xl font-semibold leading-tight tracking-tight text-balance sm:text-5xl">Find what you need.<br /><span className="text-muted-foreground">Know where to start.</span></h1>
-        <p className="mx-auto mt-5 max-w-lg text-base leading-relaxed text-muted-foreground">UNILESA student guides, with official sources and clear verification dates.</p>
+        <p className="mx-auto mt-5 max-w-lg text-base leading-relaxed text-muted-foreground">Clear guides for UNILESA students</p>
         <form role="search" action="/guides" className="mx-auto mt-6 flex max-w-md items-center gap-1 rounded-xl border border-border bg-card p-1 shadow-sm focus-within:border-ring focus-within:ring-1 focus-within:ring-ring">
           <label htmlFor="home-search" className="sr-only">Search guides</label>
           <Input id="home-search" name="q" placeholder="Search guides, e.g. course registration" className="h-8 min-w-0 border-0 bg-transparent shadow-none focus-visible:outline-none focus-visible:ring-0" />
