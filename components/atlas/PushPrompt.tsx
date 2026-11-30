@@ -141,7 +141,7 @@ export function PushPrompt() {
               </div>
               <div className="flex items-start gap-2">
                 <Checkbox id="pp-guides" className="mt-0.5" checked={topics.guides} onCheckedChange={(v) => setTopics({ ...topics, guides: v === true })} aria-describedby="pp-guides-d" />
-                <Label htmlFor="pp-guides" className="font-normal">New guides <span id="pp-guides-d" className="block text-xs text-muted-foreground">Saved now. Alerts for new guides are not sent yet.</span></Label>
+                <Label htmlFor="pp-guides" className="font-normal">New guides <span id="pp-guides-d" className="block text-xs text-muted-foreground">An alert when a new guide is published.</span></Label>
               </div>
               {none && <p className="text-xs text-muted-foreground">Pick at least one, or turn notifications off on the Settings page.</p>}
             </div>

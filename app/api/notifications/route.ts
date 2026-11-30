@@ -24,7 +24,7 @@ export async function GET() {
     const items: Item[] = [];
 
     for (const row of rows) {
-      items.push({ id: `update:${row.id}`, title: row.title, created_at: row.created_at, kind: 'Update', href: '/updates' });
+      items.push({ id: `update:${row.id}`, title: row.title, created_at: row.created_at, kind: 'Update', href: `/updates/${encodeURIComponent(row.id)}` });
       for (const slug of cleanGuideSlugs(row.recommended_guides)) {
         const title = guides.get(slug);
         if (!title || seenGuides.has(slug)) continue;

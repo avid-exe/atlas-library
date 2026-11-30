@@ -39,25 +39,50 @@ export function NotificationBell() {
 
   useEffect(() => {
     setRead(readIds());
-    if (cache && Date.now() - cache.at < CACHE_MS) { setItems(cache.items); return; }
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 7000);
-    void (async () => {
+    const sync = (event: StorageEvent) => {
+      if (event.key === READ_KEY || event.key === null) setRead(readIds());
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
+
+  useEffect(() => {
+    let stopped = false;
+    let inFlight = false;
+    let controller: AbortController | null = null;
+    const interval = open ? 5000 : CACHE_MS;
+    async function refresh() {
+      if (stopped || inFlight || document.visibilityState !== 'visible' || !navigator.onLine) return;
+      if (cache && Date.now() - cache.at < interval) { setItems(cache.items); return; }
+      inFlight = true;
+      controller = new AbortController();
+      const timeout = setTimeout(() => controller?.abort(), 7000);
       try {
         const r = await fetch('/api/notifications', { credentials: 'omit', signal: controller.signal });
         if (!r.ok) return;
         const data = await r.json() as { items?: unknown };
+        if (stopped) return;
         const list = (Array.isArray(data.items) ? data.items : [])
           .filter(isItem)
           .sort((a, b) => b.created_at.localeCompare(a.created_at))
           .slice(0, 8);
         cache = { at: Date.now(), items: list };
         setItems(list);
-      } catch { /* Keep the header usable when the connection drops. */ }
-      finally { clearTimeout(timeout); }
-    })();
-    return () => { controller.abort(); clearTimeout(timeout); };
-  }, []);
+      } catch { /* Keep existing notifications when the connection drops. */ }
+      finally { clearTimeout(timeout); inFlight = false; }
+    }
+    void refresh();
+    const timer = setInterval(refresh, interval);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('online', refresh);
+    return () => {
+      stopped = true;
+      controller?.abort();
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('online', refresh);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
