@@ -339,3 +339,5 @@ test('cleanTopics keeps known topics and defaults old devices to urgent', () => 
   assert.deepEqual(cleanTopics(['guides', 'bogus', 5]), ['guides']);
   assert.deepEqual(cleanTopics([]), []); // the student turned every topic off
 });
+
+import './push-test-route.mjs';

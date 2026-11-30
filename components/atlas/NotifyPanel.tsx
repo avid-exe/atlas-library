@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Bell, BellOff } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
 import { useChoice } from '@/lib/use-audience';
 import { SW_ON, VAPID_KEY as KEY, isIos, isStandalone, readTopics, saveSubscription, subscribeDevice, writeTopics, type Topics } from '@/lib/push-client';
 import { NeutralBadge, StatusBadge } from './StatusBadge';
@@ -75,6 +76,7 @@ export function NotifyPanel() {
   const [state, setState] = useState<State>('checking');
   const [topics, setTopics] = useState<Topics>({ urgent: true, guides: false });
   const [msg, setMsg] = useState('');
+  const [testing, setTesting] = useState(false);
   const token = useTurnstileToken();
   const synced = useRef('');
 
@@ -142,6 +144,21 @@ export function NotifyPanel() {
     writeTopics(next);
   }
 
+  async function testNotification() {
+    setTesting(true); setMsg('');
+    try {
+      const sub = await current();
+      if (!sub) { setState('off'); setMsg('Turn notifications on first.'); return; }
+      const r = await fetch('/api/push/test', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subscription: sub.toJSON() }), signal: AbortSignal.timeout(15000),
+      });
+      const data = await r.json();
+      setMsg(r.ok ? 'Test accepted by the push service. Check your notification tray, then tap it to return here.' : data.error || 'Could not send the test.');
+    } catch { setMsg('Could not send the test. Check your connection and try again.'); }
+    finally { setTesting(false); }
+  }
+
   const on = state === 'on';
   const usable = state === 'on' || state === 'off';
   const note: Partial<Record<State, string>> = {
@@ -173,6 +190,7 @@ export function NotifyPanel() {
           {state === 'ios-install' && <> <Link href="/install" className="text-link underline underline-offset-4 hover:no-underline">How to install</Link>.</>}
         </p>
         <TurnstileWidget action="push_subscribe" />
+        {on && <Button size="sm" variant="secondary" className="mt-3" disabled={testing} onClick={testNotification}>{testing ? 'Sending test…' : 'Send test notification'}</Button>}
         {state === 'blocked' && <BlockedHelp />}
       </section>
 

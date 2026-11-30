@@ -28,6 +28,15 @@ export async function countSubscribers(faculties: string[], depts: string[], top
 export type SendResult = { targeted: number; sent: number; failed: number; pruned: number; skipped: number };
 type Row = { id: string; endpoint: string; p256dh: string; auth: string };
 
+// Only the requesting device's verified subscription is passed by the test route.
+export async function sendTestPush(sub: Pick<Row, 'endpoint' | 'p256dh' | 'auth'>) {
+  init();
+  await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, JSON.stringify({
+    title: 'Atlas Library test', body: 'Notifications are working on this device. Tap to open Settings.',
+    tag: 'atlas-device-test', url: '/settings',
+  }), { TTL: 300, timeout: 8000 });
+}
+
 // `url` is a path on this site that opens when the notification is tapped. Only same-site paths are accepted.
 export async function sendPush(payload: { title: string; body: string; url?: string | null }, faculties: string[], depts: string[], topic: Topic = 'urgent'): Promise<SendResult> {
   init();
