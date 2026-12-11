@@ -342,3 +342,4 @@ test('cleanTopics keeps known topics and defaults old devices to urgent', () => 
 
 import './push-test-route.mjs';
 import './postcss-security.mjs';
+import './rate-security.mjs';

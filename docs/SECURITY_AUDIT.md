@@ -1,5 +1,12 @@
 # Security Audit Report: Atlas Library (UNILESA)
 
+> Update, 11 December 2026: the shared rate-limit patch replaces the instance-local
+> login limit described below. It also reserves comment attempts before AI moderation,
+> including rejections, with a site-wide hourly attempt cap. Apply
+> `migrations/shared-rate-limits.sql` before deploying this patch. These controls fail
+> closed when the database limiter is unavailable. The remainder is a historical
+> report, not a current deployment assessment.
+
 **Date:** November 2026 (peer-reviewed, hardened, build-verified)
 **Target:** Atlas Library — Verified Student Information System for UNILESA
 **Scope:** Architecture, Authentication & Sessions, Database & Storage (Supabase PostgREST), Public API Endpoints, Admin Area, Input Validation & Moderation, Service Worker & PWA, and Dependencies.

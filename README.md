@@ -25,7 +25,6 @@ npm run dev
 | `scripts/` | Tests, icon generation and link checking |
 | `migrations/` | Incremental database migrations |
 | `docs/` | Setup and security documentation |
-| `docs/archive/` | Historical handoffs; not current setup instructions |
 
 `supabase.sql` is the main database setup script. `.next*`, `node_modules` and `.tmp-test` are local/generated directories, not application source. `.tmp-test` contains previous test scripts and screenshots retained as development references.
 
@@ -53,6 +52,5 @@ The optional Ask Atlas link points to a separate application. This repository do
 
 - [Setup](docs/SETUP.md)
 - [Security audit and known limitations](docs/SECURITY_AUDIT.md) — a historical assessment, not a current security guarantee.
-- [Historical handoffs](docs/archive/)
 
 Live: https://atlas-library-henna.vercel.app

@@ -30,7 +30,23 @@ Do these in order. Dashboard button names can change slightly, but the steps sta
    - Keep the service key secret. Never post it, never put it in a message or in GitHub. It gives full access to your data.
 6. Free Supabase projects can pause after a period with no activity. If the site stops loading data, open the dashboard and click **Restore**.
 
+### Existing installations: shared rate-limit update
+Before deploying the shared rate-limit update to an existing installation, run
+`migrations/shared-rate-limits.sql` in the Supabase SQL Editor. Fresh installations
+get the same migration from `supabase.sql`. It adds a private counter table and a
+service-role-only function; it does not change guides, comments or accounts.
+Deploy the application code only after the SQL succeeds. Without the function,
+new sign-ins and comment submissions return 503 instead of bypassing limits.
+Existing signed-in sessions and public reading keep working.
+
+Login attempts (including successful ones) are limited to 5 per IP and 10 per
+normalized account in 15 minutes. Comment attempts default to 10 per IP per
+10 minutes and 300 across the site per hour. Rejections and AI failures count.
+Use `COMMENT_LIMIT`, `COMMENT_WINDOW_MINUTES` and `COMMENT_GLOBAL_LIMIT` to tune
+comment capacity. Expired counters are cleaned automatically without a scheduler.
+
 ## Step 3: Get the AI key (Gemini)
+
 1. Go to aistudio.google.com and sign in with a Google account.
 2. Click **Get API key** > **Create API key**. Copy it. This is `GEMINI_API_KEY`.
 3. This key is only used to screen anonymous comments. Your main Atlas AI runs separately. The free tier has limits; if it is unavailable, comments simply wait for your review.
@@ -94,7 +110,7 @@ Add a button or link in your Atlas app to your Vercel link (or a custom domain, 
 ## Security checklist
 - The service key, admin passwords and VAPID private key live only in Vercel and `.env.local`, never in code or GitHub.
 - If a key leaks: Supabase > Project Settings > API to reset it, update Vercel, redeploy.
-- Give each editor their own long password in `ADMIN_USERS`. Remove someone by deleting their entry and redeploying. Failed sign-ins are limited to 5 per IP every 15 minutes.
+- Give each editor their own long password in `ADMIN_USERS`. Remove someone by deleting their entry and redeploying. Shared limits allow 5 sign-in attempts per IP and 10 per account every 15 minutes, including successful attempts.
 - Keep the GitHub repo private.
 
 ## Troubleshooting

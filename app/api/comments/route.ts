@@ -4,14 +4,16 @@ import { moderate } from '@/lib/moderate';
 import { visibleComments } from '@/lib/comments';
 import { liveResponse } from '@/lib/live-response';
 import { verifyGate, withPass } from '@/lib/verify-gate';
+import { consumeLimits, limitResponse, positiveLimit } from '@/lib/shared-rate';
 
 const URL_ = process.env.SUPABASE_URL;
 const KEY = process.env.SUPABASE_SERVICE_KEY;
 const hdr = () => ({ apikey: KEY!, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' });
 const off = () => Response.json({ error: 'not_configured' }, { status: 503 });
 const bad = (error: string, status = 400) => Response.json({ error }, { status });
-const LIMIT = Number(process.env.COMMENT_LIMIT) || 10;
-const WINDOW_MIN = Number(process.env.COMMENT_WINDOW_MINUTES) || 10;
+const LIMIT = positiveLimit(process.env.COMMENT_LIMIT, 10);
+const WINDOW_MIN = positiveLimit(process.env.COMMENT_WINDOW_MINUTES, 10, 1440);
+const GLOBAL_LIMIT = positiveLimit(process.env.COMMENT_GLOBAL_LIMIT, 300);
 export async function GET(req: Request) {
   if (!URL_ || !KEY) return liveResponse({ error: 'not_configured' }, 503);
   const slug = new URL(req.url).searchParams.get('slug') ?? '';
@@ -31,7 +33,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   if (!URL_ || !KEY) return off();
-  const data = await req.json().catch(() => ({}));
+  const data = (await req.json().catch(() => null)) ?? {};
   const ip = req.headers.get('x-real-ip') || (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || '';
   const gate = await verifyGate(req, String(data.turnstileToken ?? ''), ip);
   if (!gate.ok) return bad('Verification failed. Please reload and try again.', 403);
@@ -49,8 +51,12 @@ export async function POST(req: Request) {
   }
 
   const ip_hash = ipHash(req);
-  const since = encodeURIComponent(new Date(Date.now() - WINDOW_MIN * 60_000).toISOString()); const recent = await fetch(`${URL_}/rest/v1/comments?ip_hash=eq.${ip_hash}&created_at=gte.${since}&select=id`, { headers: hdr(), cache: 'no-store' });
-  if (recent.ok && (await recent.json()).length >= LIMIT) return done(bad(`Too many comments. Please wait ${WINDOW_MIN} minutes and try again.`, 429));
+  // Reserve before moderation, including rejected comments and provider/save failures.
+  const limited = limitResponse(await consumeLimits([
+    { key: `comment:ip:${ip_hash}`, limit: LIMIT, windowSeconds: WINDOW_MIN * 60 },
+    { key: 'comment:global', limit: GLOBAL_LIMIT, windowSeconds: 3600 },
+  ]));
+  if (limited) return done(limited);
   const m = await moderate(text);
   if (m.verdict === 'reject') return done(bad("This comment can't be posted. Remove personal details, accusations or links and try again."));
   const auto = m.verdict === 'approve' && process.env.AI_AUTO_APPROVE !== 'false';
