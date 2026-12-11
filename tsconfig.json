@@ -29,13 +29,12 @@
     }
   },
   "include": [
-    "**/*.ts",
-    "**/*.tsx",
-    ".next-check/types/**/*.ts",
-    ".next-test/types/**/*.ts",
+    "app/**/*.ts",
+    "app/**/*.tsx",
+    "components/**/*.tsx",
+    "lib/**/*.ts",
     ".next/types/**/*.ts",
-    "next-env.d.ts",
-    ".next-mobile/types/**/*.ts"
+    "next-env.d.ts"
   ],
   "exclude": [
     "node_modules"

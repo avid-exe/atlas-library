@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Search, MessageCircleQuestion } from 'lucide-react';
-import { CategoryGrid, RecentUpdates } from '@/components/atlas/DeptContent';
+import { CategoryGrid, RecentUpdates } from '@/components/atlas/ContentCards';
 import { PageShell } from '@/components/atlas/Layout';
 import { StatusBadge } from '@/components/atlas/StatusBadge';
 import { Button } from '@/components/ui/button';

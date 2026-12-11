@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { PageIntro, PageShell } from '@/components/atlas/Layout';
-import { UpdatesList } from '@/components/atlas/DeptContent';
+import { UpdatesList } from '@/components/atlas/ContentCards';
 import { getGuides, getUpdates } from '@/lib/db';
 import { withRecommended } from '@/lib/recommend';
 import { statusOf } from '@/lib/status';

@@ -9,7 +9,7 @@ const dev = process.env.NODE_ENV !== 'production';
 
 // The App Router writes inline bootstrap scripts into every prerendered page, so 'unsafe-inline' is
 // required to keep static/ISR rendering. script-src-attr still blocks inline event handlers, which is
-// where injected markup usually lands. See "Residual risks" in SECURITY_AUDIT.md.
+// where injected markup usually lands. See "Residual risks" in docs/SECURITY_AUDIT.md.
 const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com${dev ? " 'unsafe-eval'" : ''}`,

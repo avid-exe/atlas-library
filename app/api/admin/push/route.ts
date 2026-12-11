@@ -16,7 +16,7 @@ export const GET = adminRead(async ({ req }) => {
 // Sends a saved update as a push notification. Title, text and audience always come from the saved update,
 // never from the request, so the preview the admin confirmed is what students get.
 export const POST = adminWrite(async ({ req }) => {
-  if (!pushConfigured) return no('Push notifications are not set up. See SETUP.md.', 503);
+  if (!pushConfigured) return no('Push notifications are not set up. See docs/SETUP.md.', 503);
   const { id } = await req.json().catch(() => ({}));
   if (typeof id !== 'string' || !id) return no('Missing update id.', 400);
   const a = await sb(`announcements?id=eq.${encodeURIComponent(id)}&select=id,title,body,active,recommended_guides`);

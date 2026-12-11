@@ -597,7 +597,7 @@ function UpdatesTab({ faculties, departments, q, setQ }: { faculties: R[]; depar
               <Label htmlFor="u-p">Send as push notification</Label>
             </div>
             <p id="u-p-hint" className="text-xs text-muted-foreground">
-              {!pushOn ? 'Push notifications are not set up yet. See SETUP.md.'
+              {!pushOn ? 'Push notifications are not set up yet. See docs/SETUP.md.'
                 : !u.active ? 'Turn on "Show on Updates page" to send a notification.'
                 : 'Off by default. You will see how many devices will receive it before anything is sent. Notices go to students who enabled this notification topic.'}
             </p>
